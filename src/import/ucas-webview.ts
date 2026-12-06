@@ -1,4 +1,4 @@
-import type { UcasImportPhase, UcasImportWebview } from './ucas-import-session'
+import type { UcasImportWebview } from './ucas-import-session'
 import portalPreloadSource from '../static/ucas-portal-preload.js?raw'
 import readingBackdropSource from '../static/ucas-reading-backdrop.js?raw'
 import { createUcasProgressBlurScript, createUcasProgressBlurHideScript, UCAS_PROGRESS_BLUR_PX, UCAS_PROGRESS_VEIL_ALPHA, UCAS_COURSE_ORIGINS, UCAS_SEP_LOGIN_URL } from './ucas'
@@ -26,7 +26,7 @@ export interface UcasWebviewManagerOptions {
   bottom: string
   isOpen: () => boolean
   mode: () => 'mobile' | 'desktop'
-  phase: () => UcasImportPhase | null
+  phase: () => string | null
   hasDetail: () => boolean
   isBrowserUrl: (url: string) => boolean
   isPersonalUrl: (url: string) => boolean

@@ -86,7 +86,7 @@
         <view class="semester-card" :class="{ 'with-import': !semesterEditing }">
           <view class="semester-title-row">
             <view class="semester-mark"><AppIcon name="calendar" :size="20" color="#527DA8" /></view>
-            <view class="semester-copy"><text class="semester-name">{{ store.schedule.semester.name }}</text><text class="semester-campus">{{ store.schedule.semester.campus }} · 研究生集中教学</text></view>
+            <view class="semester-copy"><text class="semester-name">{{ store.schedule.semester.name }}</text><text class="semester-campus">{{ store.schedule.semester.campus }}</text></view>
             <text class="semester-course-count number">{{ store.schedule.courses.length }} 门{{ store.isDemo ? '示例' : '' }}课程</text>
           </view>
           <view class="semester-fields">
@@ -110,6 +110,7 @@
           <text v-if="store.isDemo" class="semester-help">示例学期的修改仅在本次使用期间生效。</text>
           <button v-if="!semesterEditing" role="button" tabindex="0" class="import-button" @click="$emit('import')" @keydown.enter.prevent="$emit('import')" @keydown.space.prevent="$emit('import')">从教务导入<AppIcon name="right" :size="17" color="#426b8e" /></button>
         </view>
+        <PeriodSettings />
       </view>
 
       <view v-if="section === 'preview'" class="settings-section motion-section">
@@ -156,7 +157,7 @@
       </view>
 
       <view v-if="section === 'about'" class="settings-section">
-        <view class="about-card"><AppIcon name="lake" :size="42" color="#527da8"/><text class="about-name">湖畔课表</text><text class="about-tagline">让时间，清晰一点。</text><text class="about-maker">制作者 · YukiDango</text><text class="about-version">版本 {{ installedVersion }} · 非国科大官方应用</text></view>
+        <view class="about-card"><AppIcon name="lake" :size="42" color="#527da8"/><text class="about-name">湖畔课表</text><text class="about-tagline">让时间，清晰一点。</text><text class="about-maker">制作者 · YukiDango</text><text class="about-version">版本 {{ installedVersion }} · 非学校官方应用</text></view>
         <view v-if="androidUpdates" class="directory-links update-links">
           <SettingsEntry v-if="availableUpdate" icon="lake" :label="'发现新版本 ' + availableUpdate.versionName"
             description="查看更新内容与下载方式" @click="emit('update', availableUpdate)" />
@@ -178,6 +179,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import SemesterWeekCalendar from './SemesterWeekCalendar.vue'
 import SettingsEntry from './SettingsEntry.vue'
+import PeriodSettings from './PeriodSettings.vue'
 import NativeScrollArea from './NativeScrollArea.vue'
 import ImportLoadingPreview from './ImportLoadingPreview.vue'
 import GlassClaritySetting from './GlassClaritySetting.vue'

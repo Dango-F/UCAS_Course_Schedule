@@ -2,16 +2,25 @@
   <view class="import-page" :class="{ embedded }">
     <view class="import-header">
       <button class="back-button" role="button" tabindex="0" aria-label="返回上一页" @click="goBack" @keydown.enter.prevent="goBack" @keydown.space.prevent="goBack"><AppIcon name="left" /></button>
-      <text>{{ stage === 'preview' ? '核对并保存' : '从国科大教务导入' }}</text>
+      <text>{{ stage === 'preview' ? '核对并保存' : isZf ? '从正方教务导入' : '从国科大教务导入' }}</text>
       <view class="header-spacer" />
     </view>
 
     <view class="import-scroll-region" :style="{ visibility: browserOpen ? 'hidden' : 'visible', opacity: browserOpen ? 0 : 1, pointerEvents: browserOpen ? 'none' : 'auto' }">
     <NativeScrollArea class="import-scroll">
       <view v-if="stage === 'intro'" class="import-content intro-content">
-        <view class="import-art"><AppIcon name="lake" :size="52" color="#527DA8" /><view class="art-divider" /><text>UCAS · LAKESIDE</text></view>
+        <view class="import-art"><AppIcon name="lake" :size="52" color="#527DA8" /><view class="art-divider" /><text>{{ isZf ? 'FZFU · LAKESIDE' : 'UCAS · LAKESIDE' }}</text></view>
         <text class="import-title">新学期，从这里开始</text>
         <text class="import-subtitle">在学校网页完成登录，课表只保存到你的手机。</text>
+
+        <view class="provider-picker" role="group" aria-label="选择教务系统">
+          <button class="provider-option" :class="{ active: provider === 'zf' }" :aria-pressed="provider === 'zf'" @click="selectProvider('zf')">
+            <text class="provider-name">正方教务</text><text class="provider-school">福州外语外贸学院</text>
+          </button>
+          <button class="provider-option" :class="{ active: provider === 'ucas' }" :aria-pressed="provider === 'ucas'" @click="selectProvider('ucas')">
+            <text class="provider-name">国科大教务</text><text class="provider-school">SEP 选课系统</text>
+          </button>
+        </view>
 
         <view class="steps">
           <view v-for="(step, index) in steps" :key="step.title" class="step">
@@ -39,7 +48,7 @@
         <!-- #endif -->
         <button v-if="isApp" class="primary-button" @click="startLogin">打开学校登录页<AppIcon name="arrow" color="white" :size="18" /></button>
         <button v-else class="primary-button" @click="goBack">返回课表预览<AppIcon name="arrow" color="white" :size="18" /></button>
-        <text class="import-footer">个人开发 · 非国科大官方应用</text>
+        <text class="import-footer">个人开发 · 非学校官方应用</text>
       </view>
 
       <view v-else class="import-content preview-content">
@@ -54,7 +63,7 @@
 
         <view class="preview-section">
           <view class="section-heading"><text>读取到的课程</text><text>{{ courseCount }} 门</text></view>
-          <view v-for="(course, index) in previewCourses" :key="`${course.code || course.name}|${index}`" class="course-preview-row"><view class="course-preview-dot" /><view><text>{{ course.name }}</text><text>{{ course.teacher || '教师待确认' }} · {{ course.isDegreeCourse === true ? '学位课' : course.isDegreeCourse === false ? '非学位课' : '学位类型待确认' }}{{ course.exam ? ' · ' + course.exam : ' · 考试方式待确认' }} · {{ course.meetings.length }} 个时段</text></view></view>
+          <view v-for="(course, index) in previewCourses" :key="`${course.code || course.name}|${index}`" class="course-preview-row"><view class="course-preview-dot" /><view><text>{{ course.name }}</text><text>{{ course.teacher || '教师待确认' }} · {{ course.description }}</text></view></view>
         </view>
 
         <view v-if="importResult?.failures.length" class="partial-note"><AppIcon name="info" :size="18" color="#A1814E" /><view><text>有 {{ importResult.failures.length }} 项课程信息未完整读取</text><text v-for="failure in importResult.failures" :key="failure">{{ failure }}</text></view></view>
@@ -62,7 +71,7 @@
 
         <view class="form-section">
           <text class="section-heading standalone">确认学期设置</text>
-          <text class="form-hint">第一教学周的起始日必须是周一。教务页面通常不能稳定提供这一日期，请按学校校历核对。</text>
+          <text class="form-hint">{{ isZf ? '已按教务当前教学周推算第一教学周周一，可直接修改。' : '第一教学周的起始日必须是周一。教务页面通常不能稳定提供这一日期，请按学校校历核对。' }}</text>
           <view class="import-field"><text class="field-label">学期名称</text><input v-model="semesterName" class="field-input" maxlength="60" aria-label="学期名称" /></view>
           <view class="import-field"><text class="field-label">第一教学周周一</text><input v-model="semesterMonday" class="field-input number" maxlength="10" placeholder="2026-08-31" aria-label="第一教学周周一" /></view>
           <view class="import-field"><text class="field-label">教学周数</text><input v-model="semesterWeeks" class="field-input number" type="number" maxlength="2" aria-label="教学周数" /></view>
@@ -103,6 +112,7 @@ import { computed, getCurrentInstance, onUnmounted, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 import NativeScrollArea from './NativeScrollArea.vue'
 import { useScheduleStore } from '../stores/schedule'
+import { FZFU_CAMPUS } from '../data/periods'
 import {
   buildScheduleFromUcasImport,
   clearNativeImportHandoff,
@@ -113,11 +123,25 @@ import {
   isUcasCourseDetailUrl,
   isUcasCourseSiteUrl,
   isUcasCourseUrl,
+  nativeImportHandoffAvailable,
+  readNativeImportHandoff,
   UCAS_SEP_LOGIN_URL,
   type UcasProgressOverlayState,
   type ValidatedUcasImport,
 } from '../import/ucas'
+import {
+  buildScheduleFromZfImport,
+  defaultZfSemester,
+  isZfAuthUrl,
+  isZfLoginPage,
+  isZfTimetablePage,
+  isZfUrl,
+  ZF_LOGIN_URL,
+  type ValidatedZfImport,
+} from '../import/zf'
+import { clearZfImportHandoff, readZfImportHandoff, zfImportHandoffAvailable } from '../import/zf-extraction'
 import { createUcasImportSession, type UcasImportSession, type UcasImportWebview } from '../import/ucas-import-session'
+import { createZfImportSession, type ZfImportSession } from '../import/zf-import-session'
 import { UcasWebviewManager } from '../import/ucas-webview'
 
 const props = defineProps<{ embedded?: boolean; hostInstance?: unknown }>()
@@ -132,13 +156,20 @@ const reading = ref(false)
 const modeChanging = ref(false)
 const displayMode = ref<'desktop' | 'mobile'>('mobile')
 const stage = ref<'intro' | 'preview'>('intro')
-const importResult = ref<ValidatedUcasImport | null>(null)
+type ImportProvider = 'zf' | 'ucas'
+interface PreviewCourse { name: string; code?: string; teacher: string; description: string; meetings: number }
+const provider = ref<ImportProvider>('zf')
+const isZf = computed(() => provider.value === 'zf')
+const zfResult = ref<ValidatedZfImport | null>(null)
+const ucasResult = ref<ValidatedUcasImport | null>(null)
+const importResult = computed<ValidatedZfImport | ValidatedUcasImport | null>(() => provider.value === 'zf' ? zfResult.value : ucasResult.value)
 const webError = ref('')
-const readingStatus = ref('在教务中打开“选修课程”或“个人课表”，然后点击读取。')
+const idleHint = computed(() => isZf.value ? '登录后打开课表页，然后点击“读取当前课表”。' : '在教务中打开“选修课程”或“个人课表”，然后点击读取。')
+const readingStatus = ref('登录后打开课表页，然后点击“读取当前课表”。')
 const importProgress = ref<UcasProgressOverlayState>({ value: 0, phase: 'starting', label: '准备开始读取' })
 const saveError = ref('')
-const loginUrl = ref(UCAS_SEP_LOGIN_URL)
-const browserSrc = ref(UCAS_SEP_LOGIN_URL)
+const loginUrl = ref(ZF_LOGIN_URL)
+const browserSrc = ref(ZF_LOGIN_URL)
 const importHeaderTopSpacing = 12
 
 /* #ifdef APP-PLUS */
@@ -146,32 +177,62 @@ isApp.value = true
 /* #endif */
 
 const browserWebviewStyles = { top: '60px', bottom: '92px', left: '0px', right: '0px', opacity: 1, scalable: false, softinputMode: 'adjustResize' }
-const platformNote = isApp.value
-  ? '请在 App 内完成 SEP 登录，并从选课系统打开“选修课程”或“个人课表”。读取前可以先核对登录状态。'
-  : '网页预览不接入学校登录。真实导入需要在 HBuilderX 运行到 Android 手机后验证。'
-const steps = [
-  { title: '登录学校教务', description: '在内置学校网页完成 SEP 登录和必要验证，进入选课系统。' },
-  { title: '读取课程信息', description: '从选修课程表读取课程代码、主讲教师、学位课和考试方式。' },
-  { title: '读取上课安排', description: '从个人课表和课程详情读取地点、星期、节次和周次。' },
-  { title: '核对后保存到手机', description: '确认结果与学期起始周；断网和重启后仍可查看。' },
-]
-const courseCount = computed(() => importResult.value?.courses.length || 0)
-const meetingCount = computed(() => importResult.value?.courses.reduce((total, course) => total + course.meetings.length, 0) || 0)
+const platformNote = computed(() => isApp.value
+  ? (isZf.value
+    ? '请在 App 内完成学校统一身份认证，登录后打开课表页再读取。数据只在本机处理。'
+    : '请在 App 内完成 SEP 登录，并从选课系统打开“选修课程”或“个人课表”。读取前可以先核对登录状态。')
+  : '网页预览不接入学校登录。真实导入需要在 HBuilderX 运行到 Android 手机后验证。')
+const steps = computed(() => isZf.value
+  ? [
+    { title: '登录学校教务', description: '在内置学校网页完成统一身份认证和必要验证。' },
+    { title: '打开课表页', description: '登录后进入“个人课表查询”或移动端课表。' },
+    { title: '读取整学期课表', description: '自动读取学期、周次、节次与上课地点。' },
+    { title: '核对后保存到手机', description: '确认学期起始周；断网和重启后仍可查看。' },
+  ]
+  : [
+    { title: '登录学校教务', description: '在内置学校网页完成 SEP 登录和必要验证，进入选课系统。' },
+    { title: '读取课程信息', description: '从选修课程表读取课程代码、主讲教师、学位课和考试方式。' },
+    { title: '读取上课安排', description: '从个人课表和课程详情读取地点、星期、节次和周次。' },
+    { title: '核对后保存到手机', description: '确认结果与学期起始周；断网和重启后仍可查看。' },
+  ])
+const previewCourses = computed<PreviewCourse[]>(() => {
+  const result = importResult.value
+  if (!result) return []
+  if (provider.value === 'zf') {
+    return (result as ValidatedZfImport).courses.map(course => ({
+      name: course.name,
+      code: course.code,
+      teacher: course.teacher,
+      description: `${course.code || '课程代码待确认'} · ${course.meetings.length} 个时段`,
+      meetings: course.meetings.length,
+    }))
+  }
+  return (result as ValidatedUcasImport).courses.map(course => ({
+    name: course.name,
+    code: course.code,
+    teacher: course.teacher,
+    description: `${course.isDegreeCourse === true ? '学位课' : course.isDegreeCourse === false ? '非学位课' : '学位类型待确认'}${course.exam ? ' · ' + course.exam : ' · 考试方式待确认'} · ${course.meetings.length} 个时段`,
+    meetings: course.meetings.length,
+  }))
+})
+const courseCount = computed(() => previewCourses.value.length)
+const meetingCount = computed(() => previewCourses.value.reduce((total, course) => total + course.meetings, 0))
 const importedMaxWeek = computed(() => {
   let maxWeek = 0
-  for (const course of importResult.value?.courses || []) for (const meeting of course.meetings) for (const week of meeting.weeks) maxWeek = Math.max(maxWeek, week)
+  const courses = (importResult.value?.courses || []) as Array<{ meetings: Array<{ weeks: number[] }> }>
+  for (const course of courses) for (const meeting of course.meetings) for (const week of meeting.weeks) maxWeek = Math.max(maxWeek, week)
   return maxWeek
 })
-const previewCourses = computed(() => importResult.value?.courses || [])
-const browserMessage = computed(() => webError.value || (reading.value ? readingStatus.value : '在教务中打开“选修课程”或“个人课表”，然后点击读取。'))
+const browserMessage = computed(() => webError.value || (reading.value ? readingStatus.value : idleHint.value))
 const now = new Date()
 const DEFAULT_SEMESTER_MONDAY = '2026-08-31'
 const semesterMonday = ref(DEFAULT_SEMESTER_MONDAY)
 const semesterName = ref(defaultSemesterName(now))
 const semesterWeeks = ref('20')
-const campus = ref('雁栖湖校区')
+const campus = ref(FZFU_CAMPUS)
 let webviewManager: UcasWebviewManager | null = null
-let importSession: UcasImportSession | null = null
+let importSession: UcasImportSession | ZfImportSession | null = null
+let servicesProvider: ImportProvider | null = null
 let disposeTimer: ReturnType<typeof setTimeout> | undefined
 let modeTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -210,7 +271,11 @@ function isSepPage(value: string): boolean {
 function isSepPortalPage(value: string): boolean {
   try { const url = new URL(value); return isSepPage(value) && /^\/portal\/site\//i.test(url.pathname) } catch { return /^https:\/\/sep\.ucas\.ac\.cn\/portal\/site\//i.test(value) }
 }
-function isBrowserUrl(value: string): boolean { return isUcasCourseSiteUrl(value) || isUcasCourseUrl(value) || isSepPage(value) }
+function isBrowserUrl(value: string): boolean {
+  return isZf.value
+    ? isZfAuthUrl(value)
+    : isUcasCourseSiteUrl(value) || isUcasCourseUrl(value) || isSepPage(value)
+}
 function desktopViewportScript(): string {
   return ';(function(){try{var c="width=1200, initial-scale=0.32, minimum-scale=0.25, maximum-scale=5, user-scalable=yes",v=document.querySelector("meta[name=viewport]"),h=document.head||document.getElementsByTagName("head")[0];if(!v&&h){v=document.createElement("meta");v.name="viewport";h.appendChild(v)}if(v)v.setAttribute("content",c)}catch(_){}})();'
 }
@@ -270,8 +335,44 @@ function releaseBrowserWebview(): void {
     webviewManager?.release()
   }, 360)
 }
+function setReading(value: boolean): void {
+  reading.value = value
+  if (value) {
+    importProgress.value = { value: 0, phase: 'starting', label: '准备开始读取' }
+    safelyUpdateReadingEffect(() => showProgressOverlay())
+  } else safelyUpdateReadingEffect(() => hideProgressOverlay())
+}
+function setProgress(value: UcasProgressOverlayState): void {
+  importProgress.value = value
+  if (reading.value) safelyUpdateReadingEffect(() => showProgressOverlay(undefined, value))
+}
+function onImportResult(result: ValidatedUcasImport | ValidatedZfImport): void {
+  if (provider.value === 'zf') {
+    const imported = result as ValidatedZfImport
+    zfResult.value = imported
+    const defaults = defaultZfSemester(imported)
+    semesterName.value = defaults.name
+    semesterMonday.value = defaults.monday
+    semesterWeeks.value = String(defaults.weeks)
+    campus.value = defaults.campus
+  } else {
+    ucasResult.value = result as ValidatedUcasImport
+    campus.value = '雁栖湖校区'
+  }
+  saveError.value = ''
+  stage.value = 'preview'
+  releaseBrowserWebview()
+}
 function initializeServices(): void {
+  if (webviewManager && servicesProvider !== provider.value) {
+    importSession?.cancel()
+    webviewManager.release()
+    webviewManager.restoreUserAgent()
+    webviewManager = null
+    importSession = null
+  }
   if (webviewManager || !instance) return
+  servicesProvider = provider.value
   // Read the current safe area when the school browser is first requested.
   // #ifdef APP-PLUS
   const info = uni.getSystemInfoSync() as unknown as { statusBarHeight?: number; safeAreaInsets?: { bottom?: number } }
@@ -287,11 +388,11 @@ function initializeServices(): void {
     phase: () => importSession?.currentPhase || null,
     hasDetail: () => Boolean(importSession?.hasActiveDetail),
     isBrowserUrl,
-    isPersonalUrl: isPersonalSchedulePage,
-    isSelectedUrl: isSelectedCoursePage,
-    isEntryUrl: isCourseEntryPage,
-    isDetailUrl: isUcasCourseDetailUrl,
-    isPortalUrl: isSepPortalPage,
+    isPersonalUrl: url => isZf.value ? isZfTimetablePage(url) : isPersonalSchedulePage(url),
+    isSelectedUrl: url => isZf.value ? false : isSelectedCoursePage(url),
+    isEntryUrl: url => isZf.value ? isZfUrl(url) : isCourseEntryPage(url),
+    isDetailUrl: url => isZf.value ? false : isUcasCourseDetailUrl(url),
+    isPortalUrl: url => isZf.value ? false : isSepPortalPage(url),
     onLoading: (webview) => {
       if (reading.value) safelyUpdateReadingEffect(() => showProgressOverlay(webview))
       if (displayMode.value === 'desktop') {
@@ -303,6 +404,21 @@ function initializeServices(): void {
       importSession?.handleLoaded(webview)
     },
   })
+  if (provider.value === 'zf') {
+    importSession = createZfImportSession({
+      getWebview: currentWebview,
+      isZfPage: url => isZfUrl(url) && !isZfLoginPage(url),
+      setReading,
+      setProgress,
+      setStatus: value => { readingStatus.value = value },
+      setError: showImportError,
+      clearHandoff: clearZfImportHandoff,
+      readHandoff: readZfImportHandoff,
+      handoffAvailable: zfImportHandoffAvailable,
+      onResult: onImportResult,
+    })
+    return
+  }
   importSession = createUcasImportSession({
     getWebview: currentWebview,
     isCourseUrl: url => isUcasCourseSiteUrl(url) || isUcasCourseUrl(url),
@@ -314,45 +430,38 @@ function initializeServices(): void {
     installPortalDocumentStartScript: () => webviewManager?.scheduleSetup(),
     removePortalDocumentStartScript: () => { /* preloads stay installed for following documents */ },
     clearHandoff: clearNativeImportHandoff,
-    readHandoff: () => {
-      try {
-        const storage = (globalThis as typeof globalThis & { plus?: { storage?: { getItem?: (key: string) => string | null } } }).plus?.storage
-        const raw = storage?.getItem?.('__lakeside_ucas_import_v1__')
-        return raw ? JSON.parse(raw) : undefined
-      } catch { return undefined }
-    },
-    handoffAvailable: () => Boolean((globalThis as typeof globalThis & { plus?: { storage?: unknown } }).plus?.storage),
+    readHandoff: readNativeImportHandoff,
+    handoffAvailable: nativeImportHandoffAvailable,
     prepareReadingSurface: webview => webviewManager?.prepareReadingSurface(webview) ?? Promise.resolve(false),
-    setReading: value => {
-      reading.value = value
-      if (value) {
-        importProgress.value = { value: 0, phase: 'starting', label: '准备开始读取' }
-        safelyUpdateReadingEffect(() => showProgressOverlay())
-      }
-      else safelyUpdateReadingEffect(() => hideProgressOverlay())
-    },
-    setProgress: value => {
-      importProgress.value = value
-      if (reading.value) safelyUpdateReadingEffect(() => showProgressOverlay(undefined, value))
-    },
+    setReading,
+    setProgress,
     setStatus: value => { readingStatus.value = value },
     setError: showImportError,
-    onResult: result => {
-      importResult.value = result
-      saveError.value = ''
-      stage.value = 'preview'
-      releaseBrowserWebview()
-    },
+    onResult: onImportResult,
   })
+}
+function selectProvider(value: ImportProvider): void {
+  if (provider.value === value || browserOpen.value || reading.value) return
+  provider.value = value
+  zfResult.value = null
+  ucasResult.value = null
+  saveError.value = ''
+  webError.value = ''
+  readingStatus.value = value === 'zf' ? '登录后打开课表页，然后点击“读取当前课表”。' : '在教务中打开“选修课程”或“个人课表”，然后点击读取。'
+  campus.value = value === 'zf' ? FZFU_CAMPUS : '雁栖湖校区'
+  semesterName.value = defaultSemesterName(now)
+  semesterMonday.value = DEFAULT_SEMESTER_MONDAY
+  semesterWeeks.value = '20'
 }
 function startLogin(): void {
   initializeServices()
   importSession?.cancel()
-  importResult.value = null
+  zfResult.value = null
+  ucasResult.value = null
   saveError.value = ''
   webError.value = ''
-  loginUrl.value = UCAS_SEP_LOGIN_URL
-  browserSrc.value = UCAS_SEP_LOGIN_URL
+  loginUrl.value = isZf.value ? ZF_LOGIN_URL : UCAS_SEP_LOGIN_URL
+  browserSrc.value = loginUrl.value
   if (disposeTimer) clearTimeout(disposeTimer)
   webviewMounted.value = true
   browserOpen.value = true
@@ -363,7 +472,7 @@ function finishLogin(): void {
   if (modeTimer) clearTimeout(modeTimer)
   importSession?.cancel()
   webError.value = ''
-  readingStatus.value = '在教务中打开“选修课程”或“个人课表”，然后点击读取。'
+  readingStatus.value = idleHint.value
   browserOpen.value = false
   webviewManager?.hideAll()
   if (disposeTimer) clearTimeout(disposeTimer)
@@ -373,7 +482,7 @@ function finishLogin(): void {
     webviewMounted.value = false
     webviewManager?.release()
     webviewManager?.restoreUserAgent()
-    browserSrc.value = UCAS_SEP_LOGIN_URL
+    browserSrc.value = loginUrl.value
   }, 360)
 }
 function onWebError(): void {
@@ -405,21 +514,30 @@ function readSchedule(): void {
   }
 }
 function savePreview(): void {
-  if (!importResult.value) return
+  const result = importResult.value
+  if (!result) return
   saveError.value = ''
   try {
-    const schedule = buildScheduleFromUcasImport(importResult.value, {
+    const common = {
       monday: semesterMonday.value,
       semesterName: semesterName.value,
       semesterWeeks: Number(semesterWeeks.value),
       campus: campus.value,
-    })
+    }
+    const schedule = provider.value === 'zf'
+      ? buildScheduleFromZfImport(result as ValidatedZfImport, { ...common, periods: store.importPeriods('zf') })
+      : buildScheduleFromUcasImport(result as ValidatedUcasImport, { ...common, periods: store.importPeriods('ucas') })
     if (!store.replaceSchedule(schedule)) { saveError.value = '无法写入手机本地存储。请检查设备存储空间后重试。'; return }
     uni.showToast({ title: '课表已保存', icon: 'success' })
     setTimeout(() => { webviewManager?.release(); webviewManager?.restoreUserAgent(); uni.reLaunch({ url: '/pages/index/index' }) }, 350)
   } catch (error) { saveError.value = error instanceof Error ? error.message : '学期设置有误，请检查后重试。' }
 }
-function backToIntro(): void { importResult.value = null; saveError.value = ''; stage.value = 'intro' }
+function backToIntro(): void {
+  zfResult.value = null
+  ucasResult.value = null
+  saveError.value = ''
+  stage.value = 'intro'
+}
 function handleBackPress(): boolean {
   if (browserOpen.value) { finishLogin(); return true }
   if (stage.value === 'preview') { backToIntro(); return true }
@@ -450,6 +568,13 @@ onUnmounted(() => {
 .import-art text { font-size:7px; letter-spacing:1.2px; color:#89a0b5; }
 .import-title { display:block; font-size:24px; font-weight:650; text-align:center; }
 .import-subtitle { display:block; margin-top:8px; color:#8b9aaa; font-size:12px; line-height:1.7; text-align:center; }
+.provider-picker { display:flex; gap:5px; margin:18px 0 0; padding:4px; border-radius:12px; background:#edf2f7; }
+.provider-option { flex:1; min-width:0; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:6px 8px; border:0; border-radius:9px; background:transparent; color:#60748a; }
+.provider-option::after { border:0; }
+.provider-option.active { background:#fff; color:#315d89; box-shadow:0 1px 4px #243b5514; }
+.provider-name { font-size:12px; font-weight:650; }
+.provider-school { max-width:100%; overflow:hidden; color:#91a0b1; font-size:9px; text-overflow:ellipsis; white-space:nowrap; }
+.provider-option.active .provider-school { color:#6d8298; }
 .steps { margin:22px 0 16px; }
 .step { display:flex; gap:12px; margin-bottom:16px; }
 .step-number { width:28px; height:28px; border:1px solid #dfe8f1; border-radius:9px; color:#527DA8; font-size:12px; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:#fff; }

@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { demoPeriods, makeDemo, type Scenario } from '../data/demo'
-import { isMonday, isSchedule, MAX_TEACHING_WEEKS, teachingWeek, tilesForWeek, type Schedule } from '../domain/schedule'
+import { FZFU_PERIODS, clonePeriods } from '../data/periods'
+import { clearPeriodSettings, readPeriodSettings, validatePeriods, writePeriodSettings } from '../services/period-settings'
+import { isMonday, isSchedule, MAX_TEACHING_WEEKS, teachingWeek, tilesForWeek, type Period, type Schedule } from '../domain/schedule'
 import { syncSavedWidgetSchedule } from '../services/widget-sync'
 
 const STORAGE_KEY = 'lakeside:schedule:v1'
@@ -21,10 +23,11 @@ function readStoredSchedule(): Schedule | null {
       initialStorageState = 'invalid'
       return null
     }
-    // Keep schedules saved by earlier previews aligned with the current UCAS
-    // 13-period timetable. Periods are not user-editable in this version.
+    // A saved schedule keeps the period table it was imported with. A user
+    // override lives in its own key so changing it never rewrites course data.
+    const settings = readPeriodSettings()
     initialStorageState = 'valid'
-    return { ...value, periods: demoPeriods.map(period => ({ ...period })) }
+    return { ...value, periods: settings ? clonePeriods(settings.periods) : value.periods.map(period => ({ ...period })) }
   } catch {
     initialStorageState = 'invalid'
     return null
@@ -46,6 +49,7 @@ export const useScheduleStore = defineStore('schedule', () => {
   const scenario = ref<Scenario>('normal')
   const isDemo = ref(!storedSchedule)
   const storageIssue = ref(initialStorageState === 'invalid')
+  const periodsCustomized = ref(Boolean(readPeriodSettings()))
   const week = ref(1)
   const reducedMotion = ref(false)
   // Controls whether the timetable cards include the teacher line. Keep it
@@ -72,6 +76,52 @@ export const useScheduleStore = defineStore('schedule', () => {
   function currentWeekFor(value: Schedule): number { return Math.min(value.semester.weeks, Math.max(1, teachingWeek(value.semester.monday, new Date()))) }
   week.value = currentWeekFor(schedule.value)
   function setWeek(value: number) { week.value = Math.min(schedule.value.semester.weeks, Math.max(1, value)) }
+  function importPeriods(origin: string | undefined): Period[] {
+    const settings = readPeriodSettings()
+    if (settings) return clonePeriods(settings.periods)
+    return clonePeriods(origin === 'ucas' ? demoPeriods : FZFU_PERIODS)
+  }
+  function updatePeriods(value: Period[]): boolean {
+    const periods = validatePeriods(value)
+    if (!periods) throw new Error('作息时间格式不正确：请按 HH:MM 填写，开始时间早于结束时间，节次从 1 开始连续排列。')
+    const current = schedule.value
+    const next = { ...current, periods }
+    if (isDemo.value) {
+      schedule.value = next
+      return true
+    }
+    if (!writeStoredSchedule(next)) { storageIssue.value = true; return false }
+    if (!writePeriodSettings(periods)) {
+      writeStoredSchedule(current)
+      storageIssue.value = true
+      return false
+    }
+    schedule.value = next
+    storageIssue.value = false
+    periodsCustomized.value = true
+    void syncSavedWidgetSchedule(next)
+    return true
+  }
+  function resetPeriods(): boolean {
+    const current = schedule.value
+    const next = { ...current, periods: clonePeriods(FZFU_PERIODS) }
+    if (isDemo.value) {
+      schedule.value = next
+      periodsCustomized.value = false
+      return true
+    }
+    if (!writeStoredSchedule(next)) { storageIssue.value = true; return false }
+    if (!clearPeriodSettings()) {
+      writeStoredSchedule(current)
+      storageIssue.value = true
+      return false
+    }
+    schedule.value = next
+    storageIssue.value = false
+    periodsCustomized.value = false
+    void syncSavedWidgetSchedule(next)
+    return true
+  }
   function resetScenario(value: Scenario) { scenario.value = value; isDemo.value = true; schedule.value = makeDemo(value); week.value = currentWeekFor(schedule.value) }
   function goCurrent() { setWeek(currentWeek.value) }
   function replaceSchedule(value: Schedule): boolean {
@@ -127,5 +177,5 @@ export const useScheduleStore = defineStore('schedule', () => {
     if (!saved && initialStorageState === 'invalid') return Promise.resolve()
     return syncSavedWidgetSchedule(saved, force)
   }
-  return { schedule, scenario, isDemo, week, reducedMotion, showTeachers, showExams, showSections, currentWeek, tiles, saveStatus, setWeek, resetScenario, goCurrent, replaceSchedule, persistCurrent, applyCourseEdit, updateSemesterTiming, reconcileWidgets }
+  return { schedule, scenario, isDemo, week, reducedMotion, showTeachers, showExams, showSections, currentWeek, tiles, saveStatus, periodsCustomized, setWeek, resetScenario, goCurrent, replaceSchedule, persistCurrent, applyCourseEdit, updateSemesterTiming, updatePeriods, resetPeriods, importPeriods, reconcileWidgets }
 })

@@ -1,5 +1,5 @@
 export type CourseColor = 'blue' | 'teal' | 'purple' | 'apricot'
-export interface Course { id: string; name: string; code?: string; teacher: string; isDegreeCourse?: boolean; exam?: string; credits?: number; color: CourseColor; origin: 'demo' | 'manual' | 'ucas'; edited?: boolean }
+export interface Course { id: string; name: string; code?: string; teacher: string; isDegreeCourse?: boolean; exam?: string; credits?: number; color: CourseColor; origin: 'demo' | 'manual' | 'ucas' | 'zf'; edited?: boolean }
 export const meetingKindLabels = { makeup: '补课', temporary: '临时课程', meeting: '会议', activity: '活动' } as const
 export type MeetingKind = keyof typeof meetingKindLabels
 export interface Meeting { id: string; courseId: string; day: number; sections: number[]; weeks: number[]; location: string; teacher?: string; note?: string; kind?: MeetingKind }
@@ -25,7 +25,7 @@ export function isSchedule(value: unknown): value is Schedule {
   if (!Number.isInteger(semester.weeks) || semester.weeks < 1 || semester.weeks > MAX_TEACHING_WEEKS) return false
   const courseIds = new Set<string>()
   for (const course of value.courses) {
-    if (!isRecord(course) || typeof course.id !== 'string' || !course.id || typeof course.name !== 'string' || (course.code !== undefined && typeof course.code !== 'string') || typeof course.teacher !== 'string' || (course.isDegreeCourse !== undefined && typeof course.isDegreeCourse !== 'boolean') || (course.exam !== undefined && typeof course.exam !== 'string') || !['blue', 'teal', 'purple', 'apricot'].includes(String(course.color)) || !['demo', 'manual', 'ucas'].includes(String(course.origin))) return false
+    if (!isRecord(course) || typeof course.id !== 'string' || !course.id || typeof course.name !== 'string' || (course.code !== undefined && typeof course.code !== 'string') || typeof course.teacher !== 'string' || (course.isDegreeCourse !== undefined && typeof course.isDegreeCourse !== 'boolean') || (course.exam !== undefined && typeof course.exam !== 'string') || !['blue', 'teal', 'purple', 'apricot'].includes(String(course.color)) || !['demo', 'manual', 'ucas', 'zf'].includes(String(course.origin))) return false
     if (course.credits !== undefined && (typeof course.credits !== 'number' || !Number.isFinite(course.credits) || course.credits < 0 || course.credits > 100)) return false
     if (courseIds.has(course.id)) return false
     courseIds.add(course.id)

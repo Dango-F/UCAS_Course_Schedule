@@ -8,7 +8,7 @@ export const demoPeriods: Period[] = [
 const weeks = Array.from({ length: 16 }, (_, i) => i + 1)
 export const demoSchedule: Schedule = {
   version: 1,
-  semester: { id:'demo-2026-autumn', name:'2026 秋季学期', monday:'2026-08-31', weeks:20, campus:'雁栖湖校区', confirmed:false },
+  semester: { id:'demo-2026-autumn', name:'2026 秋季学期', monday:'2026-08-31', weeks:20, campus:'示例校区', confirmed:false },
   courses: [
     { id:'math', name:'矩阵分析', teacher:'示例教师 · 陈老师', isDegreeCourse:true, exam:'闭卷笔试', color:'blue', origin:'demo' },
     { id:'english', name:'硕士学位英语', teacher:'示例教师 · 李老师', isDegreeCourse:true, exam:'闭卷笔试', color:'teal', origin:'demo' },
