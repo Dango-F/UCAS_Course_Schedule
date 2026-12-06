@@ -49,6 +49,6 @@ function verifySourceCopies(directory) {
 }
 verifySourceCopies(sourceRoot);
 sourceFiles.sort((a, b) => a.path.localeCompare(b.path));
-fs.writeFileSync(path.join(output, 'lakeside-build-inputs.json'), JSON.stringify({ generatedAt: new Date().toISOString(), sourceRoot, appId: '__UNI__F1ADC35', packageName: 'ucas.course.schedule', sourceCopiesVerified: true, sourceFiles, nativeFiles: inventory }, null, 2));
+fs.writeFileSync(path.join(output, 'lakeside-build-inputs.json'), JSON.stringify({ generatedAt: new Date().toISOString(), sourceRoot, appId: '__UNI__3516B2A', packageName: 'ucas.course.schedule', sourceCopiesVerified: true, sourceFiles, nativeFiles: inventory }, null, 2));
 console.log('Generated HBuilderX source project: ' + output);
 console.log(`Verified ${sourceFiles.length} application source files and ${inventory.length} native plugin files against maintained src/.`);
