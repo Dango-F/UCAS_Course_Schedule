@@ -1,6 +1,6 @@
 import { demoPeriods } from '../data/demo'
 import { captureLoadingDotPhase } from './loading-dot-phase'
-import { isMonday, MAX_TEACHING_WEEKS, type Course, type CourseColor, type Meeting, type Schedule } from '../domain/schedule'
+import { isMonday, MAX_TEACHING_WEEKS, type Course, type CourseColor, type Meeting, type Period, type Schedule } from '../domain/schedule'
 import { createCurrentUcasExtractionScript, createCurrentUcasPortalHandoffScript } from './ucas-extraction'
 
 /** Exact UCAS origins used by the authenticated WebView. */
@@ -88,6 +88,8 @@ export interface BuildScheduleOptions {
   semesterName: string
   semesterWeeks: number
   campus: string
+  /** UCAS keeps its 13-period default; other importers can supply the school preset. */
+  periods?: Period[]
   now?: Date
 }
 
@@ -328,7 +330,10 @@ export function buildScheduleFromUcasImport(imported: ValidatedUcasImport, optio
       meetings.push({ id: `ucas-meeting-${meetingIndex}`, courseId, day: meeting.day, sections: [...meeting.sections], weeks: [...meeting.weeks], location: meeting.location })
     })
   })
-  return { version: 1, semester: { id: `ucas-${monday}-${(options.now || new Date()).getTime()}`, name, monday, weeks, campus, confirmed: true }, courses, meetings, periods: demoPeriods.map(period => ({ ...period })), importedAt: (options.now || new Date()).toISOString() }
+  const periods = options.periods && options.periods.length
+    ? options.periods.map(period => ({ ...period }))
+    : demoPeriods.map(period => ({ ...period }))
+  return { version: 1, semester: { id: `ucas-${monday}-${(options.now || new Date()).getTime()}`, name, monday, weeks, campus, confirmed: true }, courses, meetings, periods, importedAt: (options.now || new Date()).toISOString() }
 }
 
 export function isUcasCourseUrl(value: string): boolean {

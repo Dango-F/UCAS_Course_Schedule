@@ -59,13 +59,20 @@ export function buildWidgetSnapshot(schedule: Schedule | null, now = Date.now())
     const conflicts = new Set(layoutTiles(tiles).filter(group => hasTileConflict(group.tiles)).flatMap(group => group.tiles.map(tile => tile.id)))
     for (const tile of tiles) {
       const date = chinaDate(dateAt(schedule.semester.monday, week, tile.meeting.day))
+      const startPeriod = schedule.periods.find(period => period.section === tile.start)
+      const endPeriod = schedule.periods.find(period => period.section === tile.end)
+      // A course may use a section the current period table does not know yet
+      // (for example a newly added 12th period). The app displays "时间待确认";
+      // the native widget has no such state, so skip this occurrence instead of
+      // inventing a time or failing the whole widget sync.
+      if (!startPeriod || !endPeriod) continue
       const start = tileStartTimestamp(schedule, tile, date), end = tileEndTimestamp(schedule, tile, date)
       if (start === null || end === null || end <= start) throw new Error('课程起止时间无效，请重新同步课表')
       occurrences.push({ id: JSON.stringify([schedule.semester.id, date, tile.meeting.id, tile.start, tile.end]),
         courseId: tile.course.id, meetingId: tile.meeting.id, date, start, end,
         startSection: tile.start, endSection: tile.end,
-        startTime: schedule.periods.find(period => period.section === tile.start)!.start,
-        endTime: schedule.periods.find(period => period.section === tile.end)!.end,
+        startTime: startPeriod.start,
+        endTime: endPeriod.end,
         name: tileTitle(tile), teacher: tile.course.teacher, location: tile.meeting.location,
         color: tile.course.color, conflict: conflicts.has(tile.id) })
     }

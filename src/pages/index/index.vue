@@ -43,7 +43,7 @@
         <ImportDashboard ref="importDashboard" embedded :host-instance="pageInstance" @close="closeImport" />
       </SettingsSlide>
     </view>
-    <view class="desktop-footer"><text>UCAS · LAKESIDE</text><text>版本 {{ installedVersion }}</text></view>
+    <view class="desktop-footer"><text>LAKESIDE · 本地课表</text><text>版本 {{ installedVersion }}</text></view>
 
     <AppUpdateSheet v-if="presentedRelease" :open="panel === 'update'" :release="presentedRelease"
       :reduced-motion="store.reducedMotion" @dismiss="closeUpdate" />

@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory=$true)][string]$ApkPath,
     [string]$JavaPath = 'java',
     [string]$ApkSignerJar = 'E:/HBuilderX/plugins/app-safe-pack/apksigner.jar',
-    [string]$ExpectedSigner = '4c6e0458bbd1f045fac39cec61f21eb132e49f4260fa4e4af437d94f593bdfa7',
+    [string]$ExpectedSigner = 'ee59819488b5363ccddf50f54c16fb1123b058fadb679434c0ef0191d3222b38',
     [switch]$CustomBase,
     [switch]$WriteUpdateManifest
 )
@@ -73,7 +73,17 @@ try {
         }
     }
     # A custom base receives JS assets from HBuilderX at run time. A release APK must bundle them.
-    if (-not $CustomBase) { $widgetChecks['appAssets'] = $null -ne $widgetZip.GetEntry('assets/apps/__UNI__F1ADC35/www/app-service.js') }
+    if (-not $CustomBase) {
+        $widgetAppEntry = $widgetZip.GetEntry('assets/apps/__UNI__3516B2A/www/app-service.js')
+        $widgetChecks['appAssets'] = $null -ne $widgetAppEntry
+        $widgetChecks['appImport.zfProvider'] = $false
+        $widgetChecks['appImport.zfExtraction'] = $null -ne $widgetZip.GetEntry('assets/apps/__UNI__3516B2A/www/static/zf-extraction.js')
+        if ($widgetAppEntry) {
+            $widgetAppReader = [IO.StreamReader]::new($widgetAppEntry.Open())
+            try { $widgetAppService = $widgetAppReader.ReadToEnd() } finally { $widgetAppReader.Dispose() }
+            $widgetChecks['appImport.zfProvider'] = $widgetAppService.Contains('xskbcx_cxXsgrkb') -and $widgetAppService.Contains('xskbcxMobile_cxXsgrkb') -and $widgetAppService.Contains('http://jw.fzfu.edu.cn/jwglxt/')
+        }
+    }
     # Renaming or copying android_debug.apk into release/ does not create a release APK.
     $widgetControlEntry = $widgetZip.GetEntry('assets/data/dcloud_control.xml')
     $widgetChecks['appControlConfig'] = $null -ne $widgetControlEntry

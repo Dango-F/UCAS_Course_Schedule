@@ -1,0 +1,266 @@
+{
+  "term": {
+    "xnm": "2026",
+    "xqm": "3",
+    "zs": "15",
+    "totalWeeks": "20",
+    "weekStart": "2026-12-07",
+    "weekEnd": "2026-12-13",
+    "campus": "长乐校区"
+  },
+  "rows": [
+    {
+      "name": "计算机视觉",
+      "code": "N010300060",
+      "teacher": "教师A",
+      "day": "1",
+      "weekdayName": "星期一",
+      "sections": "1-2",
+      "weeks": "2-16周(双)",
+      "location": "教4301",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "计算机视觉",
+      "code": "N010300060",
+      "teacher": "教师A",
+      "day": "1",
+      "weekdayName": "星期一",
+      "sections": "1-2",
+      "weeks": "3周,7-11周(单),17周",
+      "location": "实3602人工智能应用实验室",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "计算机视觉",
+      "code": "N010300060",
+      "teacher": "教师A",
+      "day": "1",
+      "weekdayName": "星期一",
+      "sections": "1-2",
+      "weeks": "第13周",
+      "location": "教5209",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "计算机视觉",
+      "code": "N010300060",
+      "teacher": "教师A",
+      "day": "1",
+      "weekdayName": "星期一",
+      "sections": "1-2",
+      "weeks": "第15周",
+      "location": "实1301计算机网络与信息安全实验室",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "科研伦理与论文写作",
+      "code": "N010300030",
+      "teacher": "教师B",
+      "day": "1",
+      "weekdayName": "星期一",
+      "sections": "3-4",
+      "weeks": "3周,7-17周(单)",
+      "location": "教4401",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "大语言模型原理与应用",
+      "code": "N010400090",
+      "teacher": "教师C",
+      "day": "1",
+      "weekdayName": "星期一",
+      "sections": "5-6",
+      "weeks": "2-12周(双)",
+      "location": "实3602人工智能应用实验室",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "大语言模型原理与应用",
+      "code": "N010400090",
+      "teacher": "教师C",
+      "day": "1",
+      "weekdayName": "星期一",
+      "sections": "5-6",
+      "weeks": "3周,7-13周(单),14-17周",
+      "location": "教3501",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "大语言模型原理与应用",
+      "code": "N010400090",
+      "teacher": "教师C",
+      "day": "1",
+      "weekdayName": "星期一",
+      "sections": "5-6",
+      "weeks": "第18周",
+      "location": "教5405BIM工程中心1",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "自然语言处理",
+      "code": "N010300070",
+      "teacher": "教师D",
+      "day": "2",
+      "weekdayName": "星期二",
+      "sections": "1-2",
+      "weeks": "2-16周(双)",
+      "location": "教5506商务智能实验室",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "移动应用开发技术",
+      "code": "N010400080",
+      "teacher": "教师E",
+      "day": "2",
+      "weekdayName": "星期二",
+      "sections": "3-4",
+      "weeks": "2-16周(双)",
+      "location": "教5505计算机基础实验室（三）",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "职业生涯规划与就业指导",
+      "code": "N010100030",
+      "teacher": "教师F",
+      "day": "3",
+      "weekdayName": "星期三",
+      "sections": "5-6",
+      "weeks": "8-9周",
+      "location": "教1301",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "形势与政策3",
+      "code": "A010100813",
+      "teacher": "教师G",
+      "day": "3",
+      "weekdayName": "星期三",
+      "sections": "7-8",
+      "weeks": "2-4周",
+      "location": "教1301",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "虚拟现实技术",
+      "code": "N010400060",
+      "teacher": "教师H",
+      "day": "4",
+      "weekdayName": "星期四",
+      "sections": "1-2",
+      "weeks": "1-16周",
+      "location": "人文3-301",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "移动应用开发技术",
+      "code": "N010400080",
+      "teacher": "教师E",
+      "day": "4",
+      "weekdayName": "星期四",
+      "sections": "3-4",
+      "weeks": "1-16周",
+      "location": "教4605",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "计算机视觉",
+      "code": "N010300060",
+      "teacher": "教师A",
+      "day": "4",
+      "weekdayName": "星期四",
+      "sections": "5-6",
+      "weeks": "2周,6-12周(双)",
+      "location": "教1601",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "计算机视觉",
+      "code": "N010300060",
+      "teacher": "教师A",
+      "day": "4",
+      "weekdayName": "星期四",
+      "sections": "5-6",
+      "weeks": "4周,14-16周(双)",
+      "location": "教4205",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "职业生涯规划与就业指导",
+      "code": "N010100030",
+      "teacher": "教师F",
+      "day": "4",
+      "weekdayName": "星期四",
+      "sections": "7-8",
+      "weeks": "5-9周",
+      "location": "教3502",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "大语言模型原理与应用",
+      "code": "N010400090",
+      "teacher": "教师C",
+      "day": "5",
+      "weekdayName": "星期五",
+      "sections": "1-2",
+      "weeks": "2-4周(双),16周",
+      "location": "教5505计算机基础实验室（三）",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "大语言模型原理与应用",
+      "code": "N010400090",
+      "teacher": "教师C",
+      "day": "5",
+      "weekdayName": "星期五",
+      "sections": "1-2",
+      "weeks": "6-12周(双)",
+      "location": "教5406BIM工程中心2",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "大语言模型原理与应用",
+      "code": "N010400090",
+      "teacher": "教师C",
+      "day": "5",
+      "weekdayName": "星期五",
+      "sections": "1-2",
+      "weeks": "第14周",
+      "location": "教5206",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "自然语言处理",
+      "code": "N010300070",
+      "teacher": "教师D",
+      "day": "5",
+      "weekdayName": "星期五",
+      "sections": "5-6",
+      "weeks": "1-16周",
+      "location": "教5210",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "人工智能伦理与安全",
+      "code": "N010400070",
+      "teacher": "教师I",
+      "day": "5",
+      "weekdayName": "星期五",
+      "sections": "7-8",
+      "weeks": "1-16周",
+      "location": "教3501",
+      "campus": "长乐校区"
+    },
+    {
+      "name": "智能系统开发实践",
+      "code": "N010800060",
+      "teacher": "教师J",
+      "day": "6",
+      "weekdayName": "星期六",
+      "sections": "1-8",
+      "weeks": "10-15周",
+      "location": "教5501企业信息化实验室",
+      "campus": "长乐校区"
+    }
+  ]
+}

@@ -34,7 +34,7 @@ $widgetPackMode = if ($CustomBase) { 'DCloud traditional cloud packaging (custom
 $widgetArguments = @('pack', '--project', $widgetProject, '--platform', 'android', '--iscustom', $CustomBase.IsPresent.ToString().ToLowerInvariant(), '--safemode', $widgetSafeMode, '--android.packagename', 'ucas.course.schedule', '--android.androidpacktype', '3', '--sourceMap', 'false', '--splashads', 'false', '--rpads', 'false', '--unimpads', 'false')
 $widgetPlan = [ordered]@{
     project = $widgetProject; hbuilderx = $widgetVersion; packageName = 'ucas.course.schedule'
-    appId = '__UNI__F1ADC35'; certificate = 'existing DCloud cloud certificate'; customBase = $CustomBase.IsPresent
+    appId = '__UNI__3516B2A'; certificate = 'existing DCloud cloud certificate'; customBase = $CustomBase.IsPresent
     mode = $widgetPackMode; arguments = $widgetArguments
     sourceRoot = (Join-Path $widgetRoot 'src'); freshBuildDirectory = $true
     sourceInventory = (Join-Path $widgetProject 'lakeside-build-inputs.json')

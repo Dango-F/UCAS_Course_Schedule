@@ -4,7 +4,7 @@
       <view class="launch-water" aria-hidden="true"><view /><view /></view>
       <image class="launch-hero-art" src="/static/splash/launch-hero.png" mode="aspectFit" aria-label="湖畔课表，让时间，清晰一点。" @load="settleHero" @error="settleHero" />
     </view>
-    <image class="launch-school" src="/static/splash/launch-school.png" mode="aspectFit" aria-label="中国科学院大学。非官方课表应用。" @load="settleSchool" @error="settleSchool" />
+    <text class="launch-school launch-fineprint">非官方课表应用 · 数据留在本机</text>
   </view>
 </template>
 
@@ -18,7 +18,7 @@ const visible = ref(true)
 const playing = ref(false)
 const leaving = ref(false)
 const heroSettled = ref(false)
-const schoolSettled = ref(false)
+const schoolSettled = ref(true)
 const systemQuiet = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const quiet = computed(() => props.reducedMotion || systemQuiet)
 let started = false
@@ -36,7 +36,6 @@ function finish(): void {
   emit('finished')
 }
 function settleHero(): void { heroSettled.value = true }
-function settleSchool(): void { schoolSettled.value = true }
 function onFadeEnd(event: TransitionEvent): void {
   if (leaving.value && (!event.propertyName || event.propertyName === 'opacity')) finish()
 }
@@ -71,6 +70,7 @@ $launch-reveal-duration: 150ms;
 .launch-hero { position:absolute; width:220px; height:172px; top:18%; top:max(32px,18%); left:50%; transform:translateX(-50%); }
 .launch-hero-art { position:relative; display:block; width:220px; height:172px; }
 .launch-school { position:absolute; bottom:8%; bottom:max(32px,8%); left:50%; transform:translateX(-50%); width:128px; height:48px; }
+.launch-fineprint { width:auto; height:auto; color:#7b8da1; font-size:11px; letter-spacing:.08em; white-space:nowrap; }
 .launch-water { position:absolute; left:70px; top:8px; width:80px; height:80px; }
 .launch-water > view { position:absolute; top:0; right:0; bottom:0; left:0; border:1px solid rgba(82,125,168,.15); border-radius:18px; opacity:0; }
 .launch-hero-art,.launch-school { opacity:0; }
