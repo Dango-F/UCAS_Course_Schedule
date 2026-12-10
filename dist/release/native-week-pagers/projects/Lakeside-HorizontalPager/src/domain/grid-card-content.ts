@@ -81,11 +81,12 @@ export function gridCardContent(card: Pick<GridCard, 'group' | 'tiles' | 'height
     const exam = prefs.showExams ? first.course.exam?.trim() ?? '' : ''
     const kind = first.meeting.kind ? meetingKindLabels[first.meeting.kind] : ''
     const sections = !timed && prefs.showSections ? (start === end ? start + '节' : start + '–' + end + '节') : ''
+    const showClock = timed || Boolean(first.meeting.kind)
     const room = roomLines(place, fits)
 
     // Keep space for the primary details before spending it on extra title rows.
-    const startTime = time.start && fits(time.start) ? time.start : ''
-    const endTime = time.end && fits(time.end) ? time.end : ''
+    const startTime = showClock && time.start && fits(time.start) ? time.start : ''
+    const endTime = showClock && time.end && fits(time.end) ? time.end : ''
     const roomBudget = Number(room.full.length > 0 && maxRows > 0 && !(timed && startTime && maxRows === 1))
     const longPlace = room.short.endsWith('…') && room.full.length > 1
     const clockBudget = maxRows - roomBudget - Number(longPlace && maxRows >= 4)

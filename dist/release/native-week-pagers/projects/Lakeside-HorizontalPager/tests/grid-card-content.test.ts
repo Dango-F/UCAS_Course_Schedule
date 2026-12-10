@@ -12,7 +12,7 @@ describe('grid card reading priorities', () => {
     card.tiles[0].meeting.location = '怀北国际滑雪场'
     const tall = gridCardContent({ ...card, height: 120 }, schedule.periods, prefs).blocks[0]
     expect(tall.rows.slice(tall.footerStart).map(row => row.text)).toEqual(['怀北国际', '滑雪场'])
-    const short = gridCardContent({ ...card, height: 54 }, schedule.periods, prefs).blocks[0]
+    const short = gridCardContent({ ...card, height: 36 }, schedule.periods, prefs).blocks[0]
     expect(short.rows.slice(short.footerStart).map(row => row.text)).toEqual(['怀北国…'])
     expect(short.label).toContain('怀北国际滑雪场')
   })
@@ -31,19 +31,38 @@ describe('grid card reading priorities', () => {
     expect(block.rows.slice(block.footerStart).map(row => row.text)).toEqual(['教一楼', '107', '会议'])
   })
 
-  it('keeps the room and time on a short card, then adds optional rows when they fit', () => {
+  it('keeps room and optional details on section-based cards without repeating the clock times', () => {
     const schedule = makeDemo('normal')
     const card = getWeekPanel(schedule, 1).gridByDay[0][0]
-    card.tiles[0].course.teacher = '王老师'
-    card.tiles[0].course.exam = '笔试'
-    const short = gridCardContent({ ...card, height: 54 }, schedule.periods, prefs).blocks[0]
-    expect(short.rows.map(row => row.kind)).toEqual(['clock', 'clock', 'place'])
-    expect(short.rows.slice(short.footerStart).map(row => row.text)).toEqual(['教一201'])
-    const tall = gridCardContent({ ...card, height: 174 }, schedule.periods, prefs).blocks[0]
-    expect(tall.rows.filter(row => row.kind === 'clock').map(row => row.height)).toEqual([9, 6, 9])
+    const tile = card.tiles[0]
+    const imported = { ...tile, course: { ...tile.course, origin: 'ucas' as const, teacher: '王老师', exam: '笔试' } }
+    const short = gridCardContent({ ...card, tiles: [imported], height: 54 }, schedule.periods, prefs).blocks[0]
+    expect(short.rows.some(row => row.kind === 'clock')).toBe(false)
+    expect(short.rows.slice(short.footerStart).map(row => row.text)).toEqual(['教一楼', '201'])
+    const tall = gridCardContent({ ...card, tiles: [imported], height: 174 }, schedule.periods, prefs).blocks[0]
+    expect(tall.rows.some(row => row.kind === 'clock')).toBe(false)
     expect(tall.rows.filter(row => row.kind === 'extra').map(row => row.text)).toContain('王老师')
     expect(tall.rows.filter(row => row.kind === 'extra').map(row => row.text)).toContain('笔试')
     expect(tall.rows.slice(tall.footerStart).map(row => row.text)).toEqual(['教一楼', '201'])
+  })
+
+  it.each(['makeup', 'temporary', 'meeting', 'activity'] as const)('shows a clock for a %s arrangement using standard periods', kind => {
+    const schedule = makeDemo('normal')
+    const card = getWeekPanel(schedule, 1).gridByDay[0][0]
+    const tile = card.tiles[0]
+    const arrangement = { ...tile, meeting: { ...tile.meeting, kind } }
+    const block = gridCardContent({ ...card, tiles: [arrangement], height: 120 }, schedule.periods, prefs).blocks[0]
+    expect(block.rows.filter(row => row.kind === 'clock').map(row => row.text)).toEqual(['08:30', '–', '10:05'])
+  })
+
+  it('shows the explicit time when an imported course has been given a custom time', () => {
+    const schedule = makeDemo('normal')
+    const card = getWeekPanel(schedule, 1).gridByDay[0][0]
+    const tile = card.tiles[0]
+    const custom = { ...tile, course: { ...tile.course, origin: 'ucas' as const },
+      meeting: { ...tile.meeting, time: { start: '09:00', end: '10:00' } } }
+    const block = gridCardContent({ ...card, tiles: [custom], height: 120 }, schedule.periods, prefs).blocks[0]
+    expect(block.rows.filter(row => row.kind === 'clock').map(row => row.text)).toEqual(['09:00', '–', '10:00'])
   })
 
   it('reserves one block per conflicting name and shows each room on a single-period card', () => {
