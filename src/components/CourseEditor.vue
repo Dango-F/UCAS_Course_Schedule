@@ -1,11 +1,11 @@
 <template>
-  <view class="course-editor-stage" :motion-quiet="reducedMotion" :change:motion-quiet="editorView.enter">
-    <view id="course-editor" class="course-editor" role="dialog" aria-modal="true" aria-label="编辑课程" :class="{ 'course-editor-quiet': reducedMotion }" @keydown="handleKey">
+  <view class="course-editor-stage" :style="panelSlideStyle" :motion-quiet="reducedMotion" :change:motion-quiet="editorView.enter">
+    <view id="course-editor" class="course-editor" role="dialog" aria-modal="true" :aria-label="editorTitle" :class="{ 'course-editor-quiet': reducedMotion }" @keydown="handleKey">
       <view class="editor-header">
         <button class="editor-back" role="button" tabindex="0" :aria-label="gridEdit ? '返回课表' : '返回课程详情'" @click="requestClose"><AppIcon name="left" :size="21" color="#527da8" /></button>
         <view class="editor-heading">
-          <text class="editor-title">{{ gridEdit ? gridTitle : scope === 'course' ? '编辑课程' : '调整这次上课' }}</text>
-          <text class="editor-scope">{{ !gridEdit && scope === 'course' ? '整门课程 · 所有上课时段' : `第 ${target.week} 周 · 仅这一组安排` }}</text>
+          <text class="editor-title">{{ editorTitle }}</text>
+          <text class="editor-scope">{{ !gridEdit && scope === 'course' ? `全部${slotTitle}` : `第 ${target.week} 周 · 仅这一组安排` }}</text>
         </view>
         <button class="editor-save" role="button" tabindex="0" :disabled="!dirty" @click="save">保存</button>
       </view>
@@ -15,7 +15,7 @@
         <view class="editor-body">
           <view class="editor-course-banner" :class="draft.color">
             <text class="editor-semester">{{ schedule.semester.name }}</text>
-            <text class="editor-course-name">{{ draft.name.trim() || gridTitle || '课程名称' }}</text>
+            <text class="editor-course-name">{{ draft.name.trim() || (gridEdit ? editorTitle : nameLabel) }}</text>
           </view>
 
           <template v-if="adjustmentRows.length">
@@ -33,7 +33,7 @@
           </template>
 
           <template v-if="scope === 'course' || gridEdit?.mode === 'new'">
-            <text class="editor-section-title">{{ eventKind || '课程' }}资料</text>
+            <text class="editor-section-title">{{ arrangementName }}信息</text>
             <view class="editor-card editor-fields">
               <view class="editor-field"><text>{{ nameLabel }}</text><input v-model="draft.name" :aria-label="nameLabel" maxlength="160" :placeholder="'输入' + nameLabel" :cursor-spacing="22" /></view>
               <view class="editor-field"><text>{{ eventKind ? '负责人' : '默认教师' }}</text><input v-model="draft.teacher" :aria-label="eventKind ? '负责人' : '默认教师'" maxlength="160" placeholder="选填" :cursor-spacing="22" /></view>
@@ -51,14 +51,14 @@
           </template>
 
           <view class="editor-section-heading">
-            <text class="editor-section-title">上课时段</text>
+            <text class="editor-section-title">{{ slotTitle }}</text>
             <button v-if="scope === 'course'" class="editor-add" role="button" tabindex="0" @click="addMeeting()"><AppIcon name="plus" :size="15" color="#527da8" />添加时段</button>
           </view>
           <view v-for="(meeting, index) in draft.meetings" :id="'editor-meeting-' + index" :key="meeting.id" class="editor-card editor-meeting" :class="{ expanded: activeId === meeting.id }">
             <button class="editor-meeting-summary" role="button" tabindex="0" :aria-expanded="activeId === meeting.id" :aria-label="`时段 ${index + 1}，${slotSummary(meeting)}`" @click="openMeeting(meeting.id)">
               <view class="editor-day-stamp"><text>{{ courseDays[meeting.day - 1] }}</text><text v-if="meeting.kind">{{ meetingKindLabels[meeting.kind] }}</text><text v-else>时段 {{ index + 1 }}</text></view>
               <view class="editor-meeting-label">
-                <text>{{ meeting.sections.length ? `第 ${compactNumbers(meeting.sections)} 节` : '待选节次' }}</text>
+                <text>{{ meetingDisplayTime(meeting) }}</text>
                 <text>{{ meeting.weeks.length ? `第 ${compactNumbers(meeting.weeks)} 周` : '待选周次' }}<template v-if="meeting.location"> · {{ meeting.location }}</template></text>
               </view>
               <AppIcon :name="activeId === meeting.id ? 'down' : 'right'" :size="17" color="#527da8" />
@@ -71,6 +71,25 @@
                 </view>
               </view>
 
+              <view class="editor-choice-block">
+                <text class="editor-label">时间方式</text>
+                <view class="editor-time-mode" role="group" aria-label="时间方式">
+                  <button class="editor-chip" :class="{ chosen: !meeting.time }" :aria-pressed="!meeting.time" @click="setTimeMode(meeting, false)">按节次</button>
+                  <button class="editor-chip" :class="{ chosen: !!meeting.time }" :aria-pressed="!!meeting.time" @click="setTimeMode(meeting, true)">自定义时间</button>
+                </view>
+              </view>
+              <view v-if="meeting.time" class="editor-clock-times">
+                <button class="editor-clock-field" role="button" tabindex="0" aria-haspopup="dialog"
+                  aria-label="开始时间" :aria-description="meeting.time.start" @click="openClock(meeting, 'start')">
+                  <text>开始时间</text><text class="number">{{ meeting.time.start }}</text>
+                </button>
+                <AppIcon name="arrow" :size="17" color="#6e89a5" />
+                <button class="editor-clock-field" role="button" tabindex="0" aria-haspopup="dialog"
+                  aria-label="结束时间" :aria-description="meeting.time.end" @click="openClock(meeting, 'end')">
+                  <text>结束时间</text><text class="number">{{ meeting.time.end }}</text>
+                </button>
+              </view>
+              <template v-else>
               <button class="editor-choice-row" role="button" tabindex="0" :aria-expanded="picker === 'sections'" @click="togglePicker('sections')">
                 <AppIcon name="clock" :size="17" color="#527da8" /><text>节次</text><text class="editor-choice-value">{{ meeting.sections.length ? compactNumbers(meeting.sections) + ' 节' : '请选择' }}</text><AppIcon :name="picker === 'sections' ? 'down' : 'right'" :size="15" />
               </button>
@@ -80,6 +99,7 @@
                 </view>
               </view>
               <text v-if="meeting.sections.length" class="editor-time number">{{ meetingTimeLabel(schedule.periods, meeting.sections) }}</text>
+              </template>
 
               <template v-if="scope === 'course'">
                 <button class="editor-choice-row" role="button" tabindex="0" :aria-expanded="picker === 'weeks'" @click="togglePicker('weeks')">
@@ -94,9 +114,9 @@
               </template>
 
               <view class="editor-fields editor-meeting-fields">
-                <view class="editor-field"><text>{{ eventKind ? '地点' : '教室' }}</text><input v-model="meeting.location" :aria-label="`时段 ${index + 1} 教室`" maxlength="120" placeholder="地点待确认" :cursor-spacing="22" /></view>
-                <view class="editor-field"><text>{{ eventKind ? '本次负责人' : '时段教师' }}</text><input v-model="meeting.teacher" :aria-label="`时段 ${index + 1} 教师`" maxlength="160" :placeholder="draft.teacher || '沿用课程教师'" :cursor-spacing="22" /></view>
-                <view class="editor-note-field"><text>备注</text><textarea v-model="meeting.note" :aria-label="`时段 ${index + 1} 备注`" maxlength="240" placeholder="补课、换教室等提醒" auto-height :cursor-spacing="24" /></view>
+                <view class="editor-field"><text>{{ eventKind ? '地点' : '教室' }}</text><input v-model="meeting.location" :aria-label="`时段 ${index + 1} ${eventKind ? '地点' : '教室'}`" maxlength="120" placeholder="地点待确认" :cursor-spacing="22" /></view>
+                <view class="editor-field"><text>{{ eventKind ? '本次负责人' : '时段教师' }}</text><input v-model="meeting.teacher" :aria-label="`时段 ${index + 1} ${eventKind ? '负责人' : '教师'}`" maxlength="160" :placeholder="draft.teacher || (eventKind ? '选填' : '沿用课程教师')" :cursor-spacing="22" /></view>
+                <view class="editor-note-field"><text>备注</text><textarea v-model="meeting.note" :aria-label="`时段 ${index + 1} 备注`" maxlength="240" :placeholder="eventKind ? '选填' : '补课、换教室等提醒'" auto-height :cursor-spacing="24" /></view>
               </view>
               <view v-if="scope === 'course'" class="editor-meeting-actions">
                 <button class="editor-utility" role="button" tabindex="0" aria-label="复制时段" title="复制时段" @click="addMeeting(meeting)">
@@ -111,7 +131,8 @@
           <text v-if="demo" class="editor-preview-note">当前是示例课表，修改仅在本次使用期间有效。</text>
         </view>
       </scroll-view>
-
+      <CourseTimePicker :value="clockValue" :title="clockEdge === 'end' ? '结束时间' : '开始时间'"
+        :reduced-motion="reducedMotion" @close="clockTarget = null" @confirm="applyClockTime" />
     </view>
   </view>
 </template>
@@ -119,8 +140,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import CourseTimePicker from './CourseTimePicker.vue'
+import { panelSlideStyle } from './panel-slide'
 import { buildCourseEdit, courseColors, courseDays, createCourseDraft, nextCourseMeetingId, type CourseEditScope, type CourseEditTarget } from '../domain/course-edit'
-import { chinaDate, compactNumbers, dateAt, meetingTimeLabel, meetingKindLabels, type Meeting, type Schedule } from '../domain/schedule'
+import { chinaDate, compactNumbers, dateAt, meetingSectionLabel, meetingTimeLabel, meetingKindLabels, type Meeting, type MeetingTime, type Schedule } from '../domain/schedule'
 
 import { gridSections, type GridEdit } from '../domain/grid-edit'
 
@@ -131,13 +154,18 @@ const liveSchedule = props.schedule
 const draft = ref(createCourseDraft(sourceSchedule, props.target, props.scope))
 const initial = JSON.stringify(draft.value)
 const grid = props.gridEdit
-const kind = draft.value.meetings[0]?.kind
-const eventKind = kind === 'meeting' || kind === 'activity' ? meetingKindLabels[kind] : ''
+const targetKind = draft.value.meetings.find(meeting => meeting.id === props.target.meetingId)?.kind
+const kind = grid || props.scope === 'week' || draft.value.meetings.every(meeting => meeting.kind === targetKind)
+  ? targetKind : undefined
+const arrangementName = kind ? meetingKindLabels[kind] : '课程'
+const eventKind = kind === 'meeting' || kind === 'activity'
 const originalAdjustment = props.scope === 'week' && (!grid || grid.mode === 'move')
   ? describeAdjustment(draft.value.meetings[0]) : null
 if (grid) {
-  draft.value.meetings[0].day = grid.slot.day
-  draft.value.meetings[0].sections = gridSections(grid.slot)
+  const meeting = draft.value.meetings[0]
+  meeting.day = grid.slot.day
+  if (!meeting.time) meeting.sections = gridSections(grid.slot)
+  if (grid.mode === 'new' && eventKind) meeting.time = suggestedTime(meeting)
 }
 const adjustmentRows = computed(() => {
   if (!originalAdjustment) return []
@@ -145,11 +173,17 @@ const adjustmentRows = computed(() => {
     label, before: originalAdjustment[index].value, after: value,
   }))
 })
-const nameLabel = (eventKind || '课程') + '名称'
-const gridTitle = grid?.mode === 'move' ? '调整这次上课' : kind ? '添加' + meetingKindLabels[kind] : ''
+const nameLabel = (eventKind ? arrangementName : '课程') + '名称'
+const slotTitle = (kind ? arrangementName : '上课') + '时段'
+const editorTitle = grid && grid.mode !== 'move' ? '添加' + arrangementName
+  : !grid && props.scope === 'course' ? '编辑' + arrangementName
+    : '调整这次' + (kind ? arrangementName : '上课')
 const dirty = computed(() => Boolean(grid && grid.mode !== 'move') || JSON.stringify(draft.value) !== initial)
 const activeId = ref(props.target.meetingId)
 const picker = ref<'weeks' | 'sections' | null>(null)
+const clockTarget = ref<Meeting | null>(null)
+const clockEdge = ref<keyof MeetingTime>('start')
+const clockValue = computed(() => clockTarget.value?.time?.[clockEdge.value] ?? null)
 const scrollTarget = ref('')
 const error = ref('')
 watch(draft, () => { error.value = '' }, { deep: true })
@@ -165,7 +199,7 @@ function describeAdjustment(meeting: Meeting) {
   const sections = meeting.sections
   return [
     { label: '日期', value: `${courseDays[meeting.day - 1]} · ${date.slice(5).replace('-', '/')}` },
-    { label: '节次', value: sections.length ? `第 ${compactNumbers(sections)} 节\n${meetingTimeLabel(sourceSchedule.periods, sections)}` : '待选节次' },
+    { label: '时间', value: meeting.time ? meetingDisplayTime(meeting) : sections.length ? `${meetingSectionLabel(meeting)}\n${meetingTimeLabel(sourceSchedule.periods, sections)}` : '待选节次' },
     { label: eventKind ? '地点' : '教室', value: meeting.location.trim() || '未填写' },
     { label: eventKind ? '负责人' : '教师', value: meeting.teacher?.trim() || draft.value.teacher.trim() || '未填写' },
     { label: '备注', value: meeting.note?.trim() || '无备注' },
@@ -177,8 +211,29 @@ function togglePicker(value: 'weeks' | 'sections') { picker.value = picker.value
 function toggleNumber(values: number[], value: number): number[] {
   return values.includes(value) ? values.filter(item => item !== value) : [...values, value].sort((a, b) => a - b)
 }
-function slotSummary(meeting: Meeting): string {
-  return `${courseDays[meeting.day - 1]}，${meeting.sections.length ? '第 ' + compactNumbers(meeting.sections) + ' 节' : '待选节次'}`
+function meetingDisplayTime(meeting: Meeting): string {
+  return meeting.time ? meetingTimeLabel(sourceSchedule.periods, [], meeting.time) : meetingSectionLabel(meeting)
+}
+function slotSummary(meeting: Meeting): string { return `${courseDays[meeting.day - 1]}，${meetingDisplayTime(meeting)}` }
+function suggestedTime(meeting: Meeting): MeetingTime {
+  const first = sourceSchedule.periods.find(period => period.section === Math.min(...meeting.sections)) ?? sourceSchedule.periods[0]
+  const last = sourceSchedule.periods.find(period => period.section === Math.max(...meeting.sections)) ?? first
+  return { start: first?.start ?? '09:00', end: last?.end ?? '10:00' }
+}
+function setTimeMode(meeting: Meeting, clock: boolean): void {
+  if (clock === Boolean(meeting.time)) return
+  if (clock) meeting.time = suggestedTime(meeting)
+  else meeting.time = undefined
+  picker.value = null
+}
+function openClock(meeting: Meeting, edge: keyof MeetingTime) {
+  clockEdge.value = edge
+  clockTarget.value = meeting
+}
+function applyClockTime(value: string) {
+  const time = clockTarget.value?.time
+  if (time) time[clockEdge.value] = value
+  clockTarget.value = null
 }
 async function addMeeting(source?: Meeting) {
   const id = nextCourseMeetingId([...sourceSchedule.meetings, ...draft.value.meetings])
@@ -186,12 +241,13 @@ async function addMeeting(source?: Meeting) {
   const current = draft.value.meetings.find(item => item.id === activeId.value)
     ?? draft.value.meetings.find(item => item.id === anchor.id)
   const entry: Meeting = source
-    ? { ...source, id, sections: [...source.sections], weeks: [...source.weeks] }
-    : { id, courseId: props.target.courseId, day: anchor.day, sections: [], weeks: [props.target.week], location: current?.location ?? anchor.location }
+    ? { ...source, id, time: source.time && { ...source.time }, sections: [...source.sections], weeks: [...source.weeks] }
+    : { id, courseId: props.target.courseId, day: anchor.day, kind: anchor.kind, sections: [], weeks: [props.target.week],
+        time: current?.time && { ...current.time }, location: current?.location ?? anchor.location }
   const index = source ? draft.value.meetings.indexOf(source) + 1 : draft.value.meetings.length
   draft.value.meetings.splice(index, 0, entry)
   activeId.value = id
-  picker.value = 'sections'
+  picker.value = entry.time ? null : 'sections'
   error.value = ''
   scrollTarget.value = ''
   await nextTick()
@@ -205,6 +261,7 @@ function removeMeeting(index: number) {
   error.value = ''
 }
 function requestClose() {
+  if (clockTarget.value) { clockTarget.value = null; return }
   if (confirming) return
   if (!dirty.value) { emit('close'); return }
   confirming = true
@@ -225,7 +282,7 @@ function save() {
 function handleKey(event: KeyboardEvent) {
   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); requestClose(); return }
   // #ifdef H5
-  if (event.key !== 'Tab') return
+  if (event.key !== 'Tab' || clockTarget.value) return
   const root = document.getElementById('course-editor')
   const focusable = Array.from(root?.querySelectorAll<HTMLElement>('[tabindex="0"], input, textarea') || [])
     .filter(node => node.getClientRects().length > 0 && !node.matches(':disabled,[disabled],[aria-disabled="true"]'))
@@ -247,7 +304,8 @@ defineExpose({ requestClose })
 export default {}
 </script>
 <script module="editorView" lang="renderjs">
-import { SURFACE_ENTER_EASING } from './surface-motion.js'
+import { PANEL_ENTER_DURATION } from './panel-slide'
+import { createPanelSlide, SURFACE_ENTER_EASING } from './surface-motion.js'
 export default {
   beforeUnmount() {
     this.reduce?.removeEventListener?.('change', this.onPreference)
@@ -270,8 +328,8 @@ export default {
       }
       if (quiet || this.reduce.matches) { this.reveal?.cancel(); return }
       if (this.reveal || previous === true) return
-      this.reveal = editor.animate([{ transform:'translate3d(14px,0,0)' }, { transform:'translate3d(0,0,0)' }],
-        { duration:200, easing:SURFACE_ENTER_EASING })
+      this.reveal = createPanelSlide(editor)
+      this.reveal.play(0, PANEL_ENTER_DURATION, SURFACE_ENTER_EASING)
     }
   }
 }
@@ -280,10 +338,10 @@ export default {
 <style scoped lang="scss">
 .course-editor-stage { position:fixed; inset:0; z-index:110; display:flex; justify-content:center; background:#20304722; }
 .course-editor { --editor-divider:#e2eaf4; --editor-action:#315d89; width:100%; max-width:480px; min-height:0; display:flex; flex-direction:column; overflow:hidden; color:#203047; background:#f6f8fc; transform:translate3d(0,0,0); }
-.course-editor-stage:not([data-editor-driver]) .course-editor:not(.course-editor-quiet) { transform:translate3d(14px,0,0); }
-.course-editor-stage[data-editor-driver="css"] .course-editor:not(.course-editor-quiet) { animation:editor-reveal .2s var(--editor-easing) both; }
+.course-editor-stage:not([data-editor-driver]) .course-editor:not(.course-editor-quiet) { transform:translate3d(var(--panel-offset),0,0); }
+.course-editor-stage[data-editor-driver="css"] .course-editor:not(.course-editor-quiet) { animation:editor-reveal var(--panel-enter-duration) var(--editor-easing) both; }
 .course-editor-quiet { animation:none; }
-@keyframes editor-reveal { from { transform:translate3d(14px,0,0); } to { transform:translate3d(0,0,0); } }
+@media (prefers-reduced-motion:reduce) { .course-editor-stage[data-editor-driver="css"] .course-editor { animation:none !important; } }
 .editor-header { flex:none; display:flex; align-items:center; gap:8px; padding:calc(10px + var(--status-bar-height,0px)) 16px 11px 8px; border-bottom:1px solid var(--editor-divider); }
 .editor-back,.editor-utility { width:44px; height:44px; flex:none; display:grid; place-items:center; }
 .editor-heading { min-width:0; }
@@ -344,6 +402,28 @@ export default {
 .editor-choice-value { flex:1; text-align:right; min-width:0; color:#53769b; overflow-wrap:anywhere; }
 .editor-option-panel { padding:2px 0 9px; }
 .editor-time { display:block; padding:0 0 8px 24px; color:#5f7790; font-size:11px; }
+.editor-time-mode { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.editor-clock-times {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 17px minmax(0,1fr);
+  align-items:center;
+  margin-bottom:10px;
+  padding:3px;
+  border:1px solid #e1ebf5;
+  border-radius:12px;
+  background:#f2f7fc;
+}
+.editor-clock-field {
+  width:100%;
+  min-height:62px;
+  display:grid;
+  place-content:center;
+  gap:3px;
+  border-radius:9px;
+  color:#526b84;
+  font-size:11px;
+}
+.editor-clock-field .number { color:var(--editor-action); font-size:21px; line-height:1.15; font-weight:690; }
 .editor-week-tools { display:flex; border-bottom:1px solid #edf1f6; }
 .editor-preset { flex:1; display:grid; place-items:center; min-height:44px; color:var(--editor-action); font-size:12px; font-weight:650; }
 .editor-meeting-fields { padding:0; border-top:1px solid #edf1f6; }

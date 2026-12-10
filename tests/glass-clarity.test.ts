@@ -95,7 +95,7 @@ describe('glass clarity preference storage', () => {
     const store = useAppearanceStore()
     store.saveClarity(20)
     store.saveClarity(DEFAULT_GLASS_CLARITY)
-    expect(values.get('lakeside:glass-clarity:v1')).toBe(75)
+    expect(values.get('lakeside:css-glass-clarity:v1')).toBe(75)
   })
   it('keeps the preview and reports write failures without corrupting course data', () => {
     const store = useAppearanceStore()
@@ -105,7 +105,7 @@ describe('glass clarity preference storage', () => {
     expect(store.saveError).toBe(true)
     expect(store.saveClarity()).toBe(true)
     expect(store.saveError).toBe(false)
-    expect([...values.keys()]).toEqual(['lakeside:glass-clarity:v1'])
+    expect([...values.keys()]).toEqual(['lakeside:css-glass-clarity:v1'])
   })
   it('tolerates unavailable storage on launch', () => {
     vi.mocked(uni.getStorageSync).mockImplementationOnce(() => { throw new Error('unavailable') })

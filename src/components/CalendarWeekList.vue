@@ -37,8 +37,8 @@
                 </view>
                 <text class="course-time number">{{ card.start }} – {{ card.end }}</text>
                 <view class="course-meta">
-                  <text class="course-sections number">第 {{ card.sections }} 节</text>
-                  <text class="meta-separator">·</text>
+                  <text v-if="card.sections" class="course-sections number">第 {{ card.sections }} 节</text>
+                  <text v-if="card.sections" class="meta-separator">·</text>
                   <text class="course-location">@{{ card.location }}</text>
                 </view>
               </button>
@@ -78,7 +78,7 @@ const visibleDays = computed(() => calendarListDays(props.weekPanel, store.sched
 
 <style scoped>
 .week-list-content { width:100%; height:100%; display:flex; flex-direction:column; overflow:hidden; background:#f6f8fc; contain:layout paint style; }
-.course-list-scroll { flex:1; min-height:0; height:0; background:#f6f8fc; touch-action:pan-y; }
+.course-list-scroll { flex:1; min-height:0; height:0; background:#f6f8fc; touch-action:manipulation; }
 .course-list-body { padding:12px 16px 6px; }
 .list-day-section + .list-day-section { margin-top:15px; }
 .list-day-heading { width:100%; min-height:32px; display:flex; align-items:center; gap:9px; padding:0 2px; margin-bottom:4px; text-align:left; background:transparent; }

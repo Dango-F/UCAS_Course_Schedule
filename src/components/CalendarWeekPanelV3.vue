@@ -11,8 +11,8 @@
       <view v-if="!weekPanel.tiles.length" class="empty-state"><view class="empty-art"><AppIcon name="lake" :size="48" color="#8CA9BF" /><view class="empty-line"/><view class="empty-line short"/></view><text class="empty-title">{{ store.scenario === 'empty' ? '你的时间，等你来安排' : '这一周，暂时没有课' }}</text><text class="empty-copy">{{ store.scenario === 'empty' ? '导入国科大课表，开启清晰有序的新学期。' : '试试切换教学周，或查看已有课程的上课周次。' }}</text><button class="primary-button" :class="{ 'empty-return-current': store.scenario !== 'empty' }" @click="$emit('empty')">{{ store.scenario === 'empty' ? '从教务导入' : '回到本周' }}<AppIcon name="arrow" :size="18" :color="store.scenario === 'empty' ? 'white' : '#527DA8'" /></button><button v-if="store.scenario === 'empty'" class="empty-demo" @click="$emit('demo')">先看看示例课表</button></view>
       <view v-else class="calendar-body">
         <view v-for="period in store.schedule.periods" :key="period.section" class="grid-row" :style="{ top: rowTop(period.section) + 'px' }"><view class="period-label"><text class="period-number number">{{ String(period.section).padStart(2,'0') }}</text><text class="period-time number">{{ period.start }}</text></view><view v-for="day in 7" :key="day" class="grid-cell" :class="{ weekend: day > 5 }" /></view>
-        <view class="break-row" :style="{ top: 4 * rowHeight + 'px' }"><view class="break-dot"/><text>午间 · 慢下来，好好吃饭</text><view class="break-line"/></view>
-        <view class="break-row" :style="{ top: 9 * rowHeight + breakHeight + 'px' }"><view class="break-dot"/><text>傍晚 · 留住一刻湖光</text><view class="break-line"/></view>
+        <view class="break-row" :style="{ top: 4 * rowHeight + 'px' }"><view class="break-line"/><view class="break-dot"/><text>午间 · 慢下来，好好吃饭</text></view>
+        <view class="break-row" :style="{ top: 9 * rowHeight + breakHeight + 'px' }"><view class="break-line"/><view class="break-dot"/><text>傍晚 · 留住一刻湖光</text></view>
         <view class="course-layer">
           <view v-for="day in 7" :key="day" class="course-column">
             <button v-for="group in weekPanel.groupsByDay[day - 1]" :key="group.tiles[0].id" class="course-tile" :class="[group.tiles[0].course.color, { conflict: groupConflict(group), 'long-slot': group.end-group.start >= 2, 'single-slot': group.end === group.start }]" :style="tileStyle(group)" :aria-label="`${dayNames[day-1]} ${group.tiles[0].course.name}${store.showTeachers && teacherLabel(group.tiles) ? `，教师${teacherLabel(group.tiles)}` : ''}${examLabel(group.tiles) ? `，${examLabel(group.tiles)}` : ''}${store.showSections ? `，第${compactNumbers(group.tiles[0].meeting.sections)}节` : ''}${groupConflict(group) ? '，有课程冲突' : ''}`" @click="$emit('group', group)">
@@ -88,7 +88,7 @@ function tileStyle(group:ReturnType<typeof layoutTiles>[number]) { return {top:r
 .grid-cell.weekend { background:#fafbfd; }
 .break-row { position:absolute; left:46px; right:0; height:32px; display:flex; align-items:center; gap:7px; color:#a5b0bd; font-size:8px; letter-spacing:.5px; }
 .break-dot { width:3px; height:3px; background:#bdcbd7; border-radius:50%; }
-.break-line { height:1px; flex:1; background:#f0f3f7; margin-left:4px; }
+.break-line { height:1px; flex:1; background:#f0f3f7; margin-right:4px; }
 .course-layer { position:absolute; left:38px; right:0; top:0; bottom:0; display:flex; pointer-events:none; }
 .course-column { flex:1; min-width:0; position:relative; }
 .course-tile { position:absolute; left:2px; right:2px; padding:6px 4px 7px; border-radius:7px; display:flex; flex-direction:column; align-items:center; text-align:center; overflow:hidden; pointer-events:auto; border:1px solid #fff6; }

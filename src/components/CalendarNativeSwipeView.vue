@@ -2,32 +2,33 @@
   <view id="calendar-native-root" class="calendar-native"
     :data-view-mode="viewMode" :data-current-week="week" :data-view-revision="viewRevision"
     :data-quiet="reducedMotion" :data-visible="visible ? 'true' : 'false'"
+    :detail-week="prepareDetailWeek" :change:detail-week="nativeSwipe.waitForDetail"
     :grid-add-dismissal="gridAddDismissal" :change:grid-add-dismissal="nativeSwipe.dismissGridAdd"
-    :motion-config="motionConfig" :change:motion-config="nativeSwipe.configure">
-    <!-- Fixed chronological slots, not a recycled/rebased three-panel track.
-         Only the view controller owns transform; Vue never writes its position. -->
-    <view class="week-track">
-      <view v-for="(weekPanel, index) in panels" :key="index" class="week-page"
-        :style="{ left: `${index * 100}%` }">
-        <view v-if="weekPanel && preparedViews[weekPanel.week]" class="week-panel-content"
-          :data-week="weekPanel.week" :data-calendar-panel="preparedViews[weekPanel.week].active === viewMode ? 'ready' : 'pending'">
-          <view v-if="preparedViews[weekPanel.week].grid" class="week-view-layer week-grid-layer"
-            :inert="preparedViews[weekPanel.week].active !== 'grid' || undefined"
-            :aria-hidden="preparedViews[weekPanel.week].active !== 'grid' ? 'true' : undefined"
-            :data-calendar-view="preparedViews[weekPanel.week].active === 'grid' ? 'active' : 'cached'">
-            <CalendarWeekPanel :key="weekPanel.week"
-              :week-panel="weekPanel" :today-iso="todayIso" :focused-day-iso="focusedDayIso"
-              @day="$emit('day', $event)" @group="$emit('group', $event)"
-              @empty="$emit('empty')" @demo="$emit('demo')" />
-          </view>
-          <view v-if="preparedViews[weekPanel.week].list" class="week-view-layer week-list-layer"
-            :inert="preparedViews[weekPanel.week].active !== 'list' || undefined"
-            :aria-hidden="preparedViews[weekPanel.week].active !== 'list' ? 'true' : undefined"
-            :data-calendar-view="preparedViews[weekPanel.week].active === 'list' ? 'active' : 'cached'">
-            <CalendarWeekList :key="weekPanel.week"
-              :week-panel="weekPanel" :today-iso="todayIso" :focused-day-iso="focusedDayIso"
-              @day="$emit('day', $event)" @group="$emit('group', $event)"
-              @empty="$emit('empty')" @demo="$emit('demo')" />
+    :pager-command="command" :change:pager-command="nativeSwipe.positionPager"
+    :settled-week="settledWeek" :change:settled-week="nativeSwipe.syncSettledWeek">
+    <view class="week-pager">
+      <view class="week-strip">
+        <view v-for="(weekPanel, index) in panels" :key="index" class="week-page">
+          <view v-if="weekPanel && preparedViews[weekPanel.week]" class="week-panel-content"
+            :data-week="weekPanel.week" :data-calendar-panel="preparedViews[weekPanel.week].active === viewMode ? 'ready' : 'pending'">
+            <view v-if="preparedViews[weekPanel.week].grid" class="week-view-layer week-grid-layer"
+              :inert="preparedViews[weekPanel.week].active !== 'grid' || undefined"
+              :aria-hidden="preparedViews[weekPanel.week].active !== 'grid' ? 'true' : undefined"
+              :data-calendar-view="preparedViews[weekPanel.week].active === 'grid' ? 'active' : 'cached'">
+              <CalendarWeekPanel :key="weekPanel.week"
+                :week-panel="weekPanel" :today-iso="todayIso" :focused-day-iso="focusedDayIso"
+                @day="$emit('day', $event)" @group="$emit('group', $event)"
+                @empty="$emit('empty')" @demo="$emit('demo')" />
+            </view>
+            <view v-if="preparedViews[weekPanel.week].list" class="week-view-layer week-list-layer"
+              :inert="preparedViews[weekPanel.week].active !== 'list' || undefined"
+              :aria-hidden="preparedViews[weekPanel.week].active !== 'list' ? 'true' : undefined"
+              :data-calendar-view="preparedViews[weekPanel.week].active === 'list' ? 'active' : 'cached'">
+              <CalendarWeekList :key="weekPanel.week"
+                :week-panel="weekPanel" :today-iso="todayIso" :focused-day-iso="focusedDayIso"
+                @day="$emit('day', $event)" @group="$emit('group', $event)"
+                @empty="$emit('empty')" @demo="$emit('demo')" />
+            </view>
           </view>
         </view>
       </view>
@@ -36,104 +37,145 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, onBeforeUnmount, ref, shallowRef, watch, type PropType } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch, type PropType } from 'vue'
 import CalendarWeekPanel from './CalendarWeekPanel.vue'
 import CalendarWeekList from './CalendarWeekList.vue'
 import type { GridSlot } from '../domain/grid-edit'
-import type { WeekPanel } from '../domain/calendar-view'
+import { getWeekPanel } from '../domain/calendar-view'
+import type { Schedule } from '../domain/schedule'
 import { createCalendarViewPreparation, type PreparedWeekViews } from './calendar-view-preparation'
 export default defineComponent({
   components: { CalendarWeekPanel, CalendarWeekList },
   props: {
     week: { type: Number, required: true },
-    panels: { type: Array as PropType<(WeekPanel | null)[]>, required: true },
+    schedule: { type: Object as PropType<Schedule>, required: true },
     viewMode: { type: String as PropType<'grid' | 'list'>, default: 'grid' },
     gridAddDismissal: { type: Number, default: 0 },
+    prepareDetailWeek: { type: Number, default: 0 },
     visible: { type: Boolean, default: true },
     reducedMotion: Boolean,
     todayIso: { type: String, required: true },
     focusedDayIso: { type: String, required: true }
   },
-  emits: ['grid-edit', 'week', 'day', 'group', 'empty', 'demo'],
+  emits: ['grid-edit', 'prepare-grid-add', 'prepare-detail', 'week', 'day', 'group', 'empty', 'demo'],
   setup(props, { emit }) {
     const preparedViews = shallowRef<PreparedWeekViews>({})
     const viewRevision = ref(0)
+    const maxWeek = computed(() => props.schedule.semester.weeks)
+    const panels = computed(() => Array.from({ length: maxWeek.value }, (_, i) =>
+      preparedViews.value[i + 1] ? getWeekPanel(props.schedule, i + 1) : null))
     const preparation = createCalendarViewPreparation(views => { preparedViews.value = views })
-    watch([() => props.week, () => props.viewMode, () => props.panels, () => props.reducedMotion], ([week, mode, panels, quiet]) => {
-      const available = panels.filter((panel): panel is WeekPanel => panel !== null).map(panel => panel.week)
+    const systemReduced = ref(false)
+    const settledWeek = ref(props.week)
+    const quiet = computed(() => props.reducedMotion || systemReduced.value)
+    const command = shallowRef({ week: props.week, smooth: false, quiet: quiet.value, revision: 0 })
+    watch(quiet, value => {
+      command.value = { week: props.week, smooth: false, quiet: value, revision: command.value.revision + 1 }
+    })
+    let reportedWeek = 0
+    let releaseToken = 0
+    watch(() => props.week, (week, previous) => {
+      const adjacent = Math.abs(week - previous) === 1 && !quiet.value
+      if (week !== reportedWeek) command.value = { week, smooth: adjacent, quiet: quiet.value, revision: command.value.revision + 1 }
+      reportedWeek = 0
+      if (adjacent) preparation.holdFarWeek({ week, token: ++releaseToken, duration: 450 })
+    }, { flush: 'sync' })
+    watch([() => props.week, () => props.viewMode, maxWeek, quiet], ([week, mode, max, quiet]) => {
+      const available: number[] = []
+      for (let w = Math.max(1, week - 2); w <= Math.min(max, week + 2); w++) available.push(w)
       viewRevision.value = preparation.sync(week, mode, available, !quiet)
     }, { immediate: true })
     onBeforeUnmount(() => preparation.dispose())
-    let lastReported = props.week
-    const motionConfig = ref({ week: props.week, maxWeek: props.panels.length, reducedMotion: props.reducedMotion, revision: 0 })
-    watch(() => [props.week, props.panels.length, props.reducedMotion], () => {
-      const previous = motionConfig.value
-      // Own target acknowledgements must not cancel a newer view-layer gesture.
-      if (props.week === lastReported && props.panels.length === previous.maxWeek && props.reducedMotion === previous.reducedMotion) return
-      lastReported = props.week
-      motionConfig.value = { week: props.week, maxWeek: props.panels.length, reducedMotion: props.reducedMotion, revision: previous.revision + 1 }
-    })
-    function acceptWeek(detail: { week: number; revision: number }) {
-      if (detail.revision !== motionConfig.value.revision || !Number.isInteger(detail.week) || detail.week < 1 || detail.week > props.panels.length) return
-      lastReported = detail.week
-      emit('week', detail.week)
+    function onPagerPosition(detail: { week: number; revision: number; settled: boolean }) {
+      if (detail.revision !== command.value.revision || detail.week < 1 || detail.week > maxWeek.value) return
+      if (detail.week !== props.week) {
+        reportedWeek = detail.week
+        emit('week', detail.week)
+      }
+      if (detail.settled) {
+        preparation.weekSettled({ week: detail.week, token: releaseToken })
+        settledWeek.value = detail.week
+      }
     }
-    return { motionConfig, acceptWeek, preparedViews, viewRevision, onListMotionSettled: preparation.settle }
+    function setSystemReduced(value: boolean) { systemReduced.value = value }
+    return { panels, preparedViews, viewRevision, command, settledWeek,
+      onPagerPosition, setSystemReduced, onListMotionSettled: preparation.settle }
   },
   methods: {
+    prepareDetail(week: number) { this.$emit('prepare-detail', week) },
     onGridEdit(slot: GridSlot) { this.$emit('grid-edit', slot) },
-    onViewWeekTarget(detail: { week: number; revision: number }) { this.acceptWeek(detail) }
+    prepareGridAdd() { this.$emit('prepare-grid-add') }
   }
 })
 </script>
 
 <script module="nativeSwipe" lang="renderjs">
-import { createStableWeekController } from './stable-week-motion.js'
+import { bindWeekPager } from './week-pager.js'
+import { bindSwiperGridGestures } from './swiper-grid-gestures.js'
 import { observeCalendarListMotion } from './calendar-list-motion.js'
-let controller, config, readyTimer, stopListMotion
+import { whenViewIdle } from './view-idle.js'
+
 export default {
-  mounted() {
-    controller?.destroy()
-    stopListMotion?.()
-    controller = null
-    clearTimeout(readyTimer)
-    const owner = this
-    const bind = (attempt = 0) => {
-      const root = document.getElementById('calendar-native-root')
-      if (!root?.querySelector('.week-track') || !config) {
-        if (attempt < 30) readyTimer = setTimeout(() => bind(attempt + 1), 16)
-        return
-      }
-      controller = createStableWeekController(root, config, detail => owner.$ownerInstance?.callMethod('onViewWeekTarget', detail),
-        slot => owner.$ownerInstance?.callMethod('onGridEdit', slot))
-      stopListMotion = observeCalendarListMotion(root, change => owner.$ownerInstance?.callMethod('onListMotionSettled', change))
-    }
-    bind()
-  },
   beforeUnmount() {
-    clearTimeout(readyTimer)
-    controller?.destroy()
-    stopListMotion?.()
-    stopListMotion = null
-    controller = null
-    config = null
+    this.stopDetailWait?.()
+    this.stopScrollTracking?.()
+    this.pager?.destroy()
+    this.grid?.destroy()
+    this.stopListMotion?.()
+    this.preference?.removeEventListener?.('change', this.onPreference)
   },
   methods: {
-    dismissGridAdd() { controller?.dismissGridAdd() },
-    configure(value) {
-      if (!value) return
-      config = value
-      controller?.configure(value)
+    positionPager(command, previous, owner, instance) {
+      if (!command) return
+      // Bind once so an interrupted drag retains its visual position across Vue updates.
+      if (!this.pager) this.pager = bindWeekPager(instance.$el, detail => owner.callMethod('onPagerPosition', detail))
+      this.pager.position(command)
+    },
+    waitForDetail(week, previous, owner, instance) {
+      this.stopDetailWait?.()
+      if (week) this.stopDetailWait = whenViewIdle(instance.$el, 120, () => owner.callMethod('prepareDetail', week))
+    },
+    dismissGridAdd() { this.grid?.dismissGridAdd() },
+    syncSettledWeek(week, previous, owner, instance) {
+      // The binding identifies the actual <view>. On App, mounted().$el can be a comment.
+      const root = instance.$el
+      if (!this.grid) {
+        // Keep track of the few panes the user actually scrolls. Reading
+        // scrollTop on every cached week forces layout as new weeks arrive.
+        this.scrolledPanes = new Set()
+        const rememberScroll = event => {
+          const pane = event.target
+          if (pane.classList?.contains('scroll-viewport')) this.scrolledPanes.add(pane)
+        }
+        root.addEventListener('scroll', rememberScroll, { capture: true, passive: true })
+        this.stopScrollTracking = () => root.removeEventListener('scroll', rememberScroll, true)
+        this.grid = bindSwiperGridGestures(root, slot => owner.callMethod('onGridEdit', slot),
+          () => owner.callMethod('prepareGridAdd'))
+        this.stopListMotion = observeCalendarListMotion(root, change => owner.callMethod('onListMotionSettled', change))
+        this.preference = root.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)')
+        this.onPreference = () => owner.callMethod('setSystemReduced', this.preference.matches)
+        this.preference.addEventListener?.('change', this.onPreference)
+        if (this.preference.matches) this.onPreference()
+      }
+      if (!previous || week === previous) return
+      for (const pane of this.scrolledPanes) {
+        if (pane.isConnected && Number(pane.closest('.week-panel-content')?.dataset.week) === week) continue
+        this.scrolledPanes.delete(pane)
+        if (pane.isConnected && pane.scrollTop) pane.scrollTop = 0
+      }
     }
   }
 }
 </script>
 
 <style scoped>
-.calendar-native { position:relative; flex:1; min-height:0; height:0; overflow:hidden; background:#fff; touch-action:pan-y; }
-.week-track { position:absolute; inset:0; width:100%; height:100%; will-change:transform; }
-.week-page { position:absolute; top:0; width:100%; height:100%; contain:layout paint style; }
-.week-panel-content { position:relative; width:100%; height:100%; }
+.calendar-native { position:relative; flex:1; min-height:0; height:0; overflow:hidden; background:#fff; touch-action:manipulation; }
+.week-pager { display:flex; width:100%; height:100%; overflow-x:auto; overflow-y:hidden; overflow-anchor:none; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; scrollbar-width:none; }
+.week-pager::-webkit-scrollbar { display:none; }
+.week-strip { display:flex; flex:0 0 100%; min-width:0; height:100%; }
+.week-pager, .week-page, .week-pager :deep(.scroll-viewport) { touch-action:pan-y pinch-zoom; }
+.week-page { flex:0 0 100%; min-width:0; height:100%; scroll-snap-align:start; scroll-snap-stop:always; contain:layout paint style; }
+.week-panel-content { position:relative; width:100%; height:100%; content-visibility:auto; }
 .week-view-layer { position:absolute; inset:0; }
 /* Hide the cached layer as a unit. Android WebView 99 can retain inherited
    visibility:hidden on previously animated cards after their layer reopens. */
@@ -145,8 +187,6 @@ export default {
 .week-panel-content[data-list-preparing="grid"] > .week-list-layer { display:block; }
 .week-panel-content[data-list-preparing="list"] > .week-list-layer,
 .week-panel-content[data-list-preparing="grid"] > .week-grid-layer { display:none; }
-/* Pending neighbours retain their outgoing view until their replacement is
-   mounted. The controller admits only a contiguous range of ready panels. */
 .calendar-native :deep(.calendar-body) { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .calendar-native :deep(.grid-drag-selection) { position:absolute; z-index:4; width:calc(100% / 7 - 2px); min-width:0; box-sizing:border-box; border:2px solid #527da8; border-radius:8px; display:flex; flex-direction:column; align-items:stretch; background:#edf5fc; color:#315d89; pointer-events:auto; touch-action:none; box-shadow:0 2px 8px #36557230; }
 .calendar-native :deep(.grid-drag-selection.is-pending) { pointer-events:none; }

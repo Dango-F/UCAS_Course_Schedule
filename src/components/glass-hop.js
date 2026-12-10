@@ -1,4 +1,3 @@
-import { installGlassLens } from './glass-lens.js'
 import { listenGlassPress } from './glass-press.js'
 import { hopMaterialProgress } from './glass-selection-material.js'
 import { normalizeHopPeak } from '../domain/navigation-hop'
@@ -116,13 +115,11 @@ export function hopTransformOrigin(position, count) {
   return Math.max(0,Math.min(100,position < .5 ? position*100 : position > last-.5 ? 100-(last-position)*100 : 50))
 }
 
-export function createHopNavigation(root, initial, select, clock) {
+export function createHopNavigation(root, initial, select, clock, selectorLens) {
   const doc = root.ownerDocument, win = doc.defaultView
   const bar = root.querySelector('.glass-bar'), indicator = root.querySelector('.glass-selection')
   const light = root.querySelector('.glass-light')
   const buttons = [...root.querySelectorAll('[data-nav-index]')]
-  const lens = installGlassLens(root, root.querySelector('.glass-surface'), initial.clarity)
-  const selectorLens = installGlassLens(indicator, indicator.firstElementChild, initial.clarity, {selector:true})
   const media = win.matchMedia('(prefers-reduced-motion: reduce)')
   const listeners = []
   let config = initial, airHeight = normalizeHopPeak(initial.hopPeak) - HOP_HELD_LIFT
@@ -147,7 +144,7 @@ export function createHopNavigation(root, initial, select, clock) {
       root.classList.toggle('is-material-clear', material > 0)
       root.style.setProperty('--glass-material-progress', material.toFixed(4))
       root.style.setProperty('--glass-press', amount.toFixed(4))
-      selectorLens.setStrength(amount)
+      selectorLens?.setStrength(amount)
     }
     const shape = hopLandingDeformation(config.qElastic === false ? 0 : squash)
     if (position !== paintedPosition || rise !== paintedRise) {
@@ -324,7 +321,7 @@ export function createHopNavigation(root, initial, select, clock) {
   function configure(next) {
     const changed = config.activeIndex !== next.activeIndex
     const changedQElastic = (config.qElastic !== false) !== (next.qElastic !== false)
-    config = next; airHeight = normalizeHopPeak(next.hopPeak) - HOP_HELD_LIFT; lens.setClarity(next.clarity)
+    config = next; airHeight = normalizeHopPeak(next.hopPeak) - HOP_HELD_LIFT
     if (changedQElastic && next.qElastic === false) {
       // Preserve the rendered position when cancelling inertia mid-recovery.
       // Return to the tab without a snap or a second inflation pulse.
@@ -349,7 +346,7 @@ export function createHopNavigation(root, initial, select, clock) {
   configure(initial)
   return { configure, suspend:halt, destroy() {
     destroyed = true; clock.cancel(frame); observer?.disconnect()
-    listeners.forEach(remove => remove()); lens.destroy(); selectorLens.destroy()
+    listeners.forEach(remove => remove())
     root.classList.remove('is-hop', 'is-material-clear'); root.style.removeProperty('--glass-press')
     root.style.removeProperty('--glass-material-progress')
     light.style.removeProperty('transform')

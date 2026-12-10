@@ -1,23 +1,23 @@
 <template>
   <view class="glass-clarity-setting">
     <view class="clarity-heading">
-      <text class="clarity-label">玻璃通透度</text>
+      <text class="clarity-label">{{ appearance.glassEnabled ? '玻璃通透度' : '导航栏透明度' }}</text>
       <view class="clarity-controls">
-        <button class="clarity-reset" role="button" tabindex="0" aria-label="恢复默认玻璃通透度" title="恢复默认玻璃通透度"
+        <button class="clarity-reset" role="button" tabindex="0" :aria-label="resetLabel" :title="resetLabel"
           @click="restoreClarity" @keydown.enter.prevent="restoreClarity" @keydown.space.prevent="restoreClarity">
           <AppIcon name="reset" :size="18" color="#426b8e" />
         </button>
-        <text class="clarity-value number" aria-hidden="true">{{ appearance.glassClarity }}</text>
+        <text class="clarity-value number" aria-hidden="true">{{ appearance.glassClarity }}%</text>
       </view>
     </view>
-    <GlassMaterialPreview v-if="previewActive || preparePreview" :active="previewActive" :clarity="appearance.glassClarity" :hop-preview-run="hopPreviewRun" :hop-preview-stop="hopPreviewStop" />
+    <GlassMaterialPreview v-if="appearance.glassEnabled && (previewActive || preparePreview)" :active="previewActive" :clarity="appearance.glassClarity" :hop-preview-run="hopPreviewRun" :hop-preview-stop="hopPreviewStop" />
     <slider class="clarity-slider" :value="appearance.glassClarity" :min="0" :max="100" :step="1"
       active-color="#527da8" background-color="#e7edf4" block-color="#ffffff" :block-size="22"
-      role="slider" tabindex="0" aria-label="玻璃通透度"
+      role="slider" tabindex="0" :aria-label="appearance.glassEnabled ? '玻璃通透度' : '导航栏透明度'"
       :aria-valuemin="0" :aria-valuemax="100" :aria-valuenow="appearance.glassClarity"
-      :aria-valuetext="`通透度 ${appearance.glassClarity}，向右更清透`"
+      :aria-valuetext="`通透度 ${appearance.glassClarity}%，向右更清透`"
       @changing="preview" @change="commit" @keydown="onKeydown" />
-    <view class="clarity-scale" aria-hidden="true"><text>柔雾</text><text>均衡</text><text>清透</text></view>
+    <view class="clarity-scale" aria-hidden="true"><text>{{ appearance.glassEnabled ? '柔雾' : '不透明' }}</text><text>均衡</text><text>清透</text></view>
     <text v-if="appearance.saveError" class="clarity-error" role="status">已预览，但保存失败；请再次调节重试。</text>
     <button class="touch-light-row" role="switch" tabindex="0" data-glass-touch-light-setting aria-label="滑块光影" :aria-checked="appearance.glassTouchLight"
       @click="appearance.setGlassTouchLight(!appearance.glassTouchLight)" @keydown.enter.prevent="appearance.setGlassTouchLight(!appearance.glassTouchLight)" @keydown.space.prevent="appearance.setGlassTouchLight(!appearance.glassTouchLight)">
@@ -36,7 +36,7 @@
           <text class="clarity-value number">{{ appearance.navHopPeak }} px</text>
         </view>
       </view>
-      <text class="hop-height-help">松手后，上方导航将从左到右、再从右到左演示</text>
+      <text class="hop-height-help">{{ appearance.glassEnabled ? '松手后，上方导航将从左到右、再从右到左演示' : '调整导航滑块切换时的抬升高度' }}</text>
       <slider class="hop-height-slider" :value="appearance.navHopPeak" :min="MIN_HOP_PEAK" :max="MAX_HOP_PEAK" :step="1"
         active-color="#527da8" background-color="#e7edf4" block-color="#ffffff" :block-size="22"
         role="slider" tabindex="0" aria-label="跃动峰值抬升"
@@ -50,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useAppearanceStore } from '../stores/appearance'
 import { DEFAULT_GLASS_CLARITY } from '../domain/glass-material'
 import { DEFAULT_HOP_PEAK, MIN_HOP_PEAK, MAX_HOP_PEAK } from '../domain/navigation-hop'
@@ -59,6 +59,7 @@ import AppIcon from './AppIcon.vue'
 
 const props = withDefaults(defineProps<{ previewActive?: boolean; preparePreview?: boolean }>(), { previewActive: true })
 const appearance = useAppearanceStore()
+const resetLabel = computed(() => appearance.glassEnabled ? '恢复默认玻璃通透度' : '恢复默认导航栏透明度')
 const hopPreviewRun = ref(0)
 const hopPreviewStop = ref(0)
 let peakDragging = false
@@ -121,7 +122,7 @@ onUnmounted(finishAdjustments)
 .glass-clarity-setting { padding:3px 14px 5px; border-bottom:1px solid #eff2f6; }
 .clarity-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .clarity-label { color:#2e3d51; font-size:13px; font-weight:650; }
-.clarity-controls { display:grid; flex-shrink:0; grid-template-columns:44px 3.6ch; align-items:center; column-gap:4px; font-size:13px; }
+.clarity-controls { display:grid; flex-shrink:0; grid-template-columns:44px 5ch; align-items:center; column-gap:4px; font-size:13px; }
 .clarity-value { color:#527da8; font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; text-align:left; white-space:nowrap; }
 .clarity-reset { width:44px; min-height:44px; display:grid; align-items:center; justify-items:end; color:#527da8; font-size:11px; }
 .glass-clarity-setting .material-preview { margin-top:4px; }

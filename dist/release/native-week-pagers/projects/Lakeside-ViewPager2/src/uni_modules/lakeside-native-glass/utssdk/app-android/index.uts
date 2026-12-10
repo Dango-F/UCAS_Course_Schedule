@@ -1,0 +1,8 @@
+import { NativeGlassHost } from 'cn.lakeside.nativeglass'
+import { SupportsNativeGlass, UpdateNativeGlass } from '../interface.uts'
+
+export const supportsNativeGlass: SupportsNativeGlass = () => NativeGlassHost.isSupported()
+export const updateNativeGlass: UpdateNativeGlass = (state) => {
+  const activity = UTSAndroid.getUniActivity()
+  if (activity != null) NativeGlassHost.update(activity, state)
+}

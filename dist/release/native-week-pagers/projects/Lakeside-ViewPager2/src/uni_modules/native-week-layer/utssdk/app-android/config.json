@@ -1,0 +1,1 @@
+{"minSdkVersion": 23, "dependencies": ["androidx.viewpager2:viewpager2:1.0.0", "androidx.recyclerview:recyclerview:1.2.1"]}

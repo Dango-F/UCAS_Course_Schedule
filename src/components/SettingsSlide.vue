@@ -1,16 +1,17 @@
 <template>
   <view :id="name + '-slide-' + epoch" class="slide-detail" :data-route-phase="phase"
     :class="{ 'route-moving': phase === 'entering' || phase === 'leaving', 'route-leaving': phase === 'leaving' }"
-    :style="{ '--settings-route-duration': SETTINGS_ROUTE_DURATION + 'ms', '--settings-route-exit-duration': exitDuration + 'ms' }"
+    :style="panelSlideStyle"
     :inert="phase === 'leaving' || phase === 'idle' ? true : undefined" :aria-hidden="phase === 'idle' ? 'true' : undefined"
     :slide-motion="{ phase, epoch, enterDuration: SETTINGS_ROUTE_DURATION, exitDuration }" :change:slide-motion="slideView.prepare"
-    @transitionend.self="onTransitionEnd">
+    @animationend.self="onAnimationEnd">
     <slot />
   </view>
 </template>
 
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
+import { panelSlideStyle } from './panel-slide'
 import { SETTINGS_ROUTE_DURATION, type SlidePhase } from './settings-route'
 
 export default defineComponent({
@@ -26,76 +27,103 @@ export default defineComponent({
     viewFinished(state: { epoch: number; phase: SlidePhase }) { this.$emit('settled', state.epoch, state.phase) }
   },
   setup(props, { emit }) {
-    function onTransitionEnd(event: TransitionEvent) {
-      // uni-app forwards element ids and datasets on both sides of the view bridge.
-      // Only the surface's own transform can settle this route.
+    function onAnimationEnd(event: AnimationEvent) {
       const target = event.target as HTMLElement | null
       if (target?.id !== props.name + '-slide-' + props.epoch || target.dataset?.routePhase !== props.phase) return
-      if (event.propertyName && event.propertyName !== 'transform') return
+      if (event.animationName !== (props.phase === 'leaving' ? 'panel-return' : 'editor-reveal')) return
       emit('settled', props.epoch, props.phase)
     }
-    return { SETTINGS_ROUTE_DURATION, onTransitionEnd }
+    return { SETTINGS_ROUTE_DURATION, panelSlideStyle, onAnimationEnd }
   }
 })
 </script>
 
 <script module="slideView" lang="renderjs">
-import { createSurfaceMotion, SURFACE_ENTER_EASING, SURFACE_EXIT_EASING } from './surface-motion.js'
+import { createPanelSlide, createSurfaceMotion, SURFACE_ENTER_EASING } from './surface-motion.js'
+import { PANEL_EXIT_EASING, PANEL_OFFSET, panelSlideTransform } from './panel-slide'
 
 export default {
-  beforeUnmount() { this.reduce?.removeEventListener?.('change', this.onPreference); this.slide?.cancel() },
+  beforeUnmount() {
+    this.reduce?.removeEventListener?.('change', this.onPreference)
+    this.slide?.cancel()
+    this.fade?.cancel()
+  },
   methods: {
     prepare(state, previous, owner, instance) {
       if (!state) return
       const { phase, epoch, enterDuration, exitDuration } = state
       const surface = instance.$el
       const leaving = phase === 'leaving'
-      const easing = leaving ? SURFACE_EXIT_EASING : SURFACE_ENTER_EASING
+      const targetOpacity = leaving ? 0 : 1
+      const easing = leaving ? PANEL_EXIT_EASING : SURFACE_ENTER_EASING
       if (surface.animate) {
         if (this.slide && previous?.phase === phase && previous.epoch === epoch) return
+        delete surface.dataset.slideExited
         if (!this.slide) {
-          this.slide = createSurfaceMotion(surface, 'transform', x => `translate3d(${x*100}%,0,0)`, 1)
+          this.slide = createPanelSlide(surface)
+          this.fade = createSurfaceMotion(surface, 'opacity', String, 1)
           this.reduce = surface.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)')
-          this.onPreference = event => { if (event.matches) this.slide.finish() }
+          this.onPreference = event => {
+            if (event.matches) { this.slide.finish(); this.fade.finish() }
+          }
           this.reduce.addEventListener?.('change', this.onPreference)
         }
         surface.dataset.slideDriver = 'native'
-        if (phase === 'idle') {
-          this.slide.play(1, 0)
-          delete surface.dataset.slideReady
+        if (phase === 'idle' || phase === 'open') {
+          this.slide.play(phase === 'idle' ? 1 : 0, 0)
+          this.fade.play(1, 0)
           return
         }
-        if (phase === 'open') { this.slide.play(0, 0); return }
         if (phase !== 'entering' && phase !== 'leaving') return
         const quiet = surface.closest('.reduced-motion') || this.reduce.matches
         const target = leaving ? 1 : 0
-        const remaining = Math.abs(target - this.slide.value())
+        const opacityDistance = Math.abs(targetOpacity - this.fade.value())
+        const remaining = Math.max(Math.abs(target - this.slide.value()), opacityDistance)
         const duration = quiet ? 0 : remaining * (leaving ? exitDuration : enterDuration)
-        if (!leaving) surface.dataset.slideReady = 'true'
         owner.callMethod('viewStarted', {epoch, phase})
-        this.slide.play(target, duration, easing, () => {
-          if (surface.isConnected) owner.callMethod('viewFinished', {epoch, phase})
-        })
+        const finish = () => {
+          if (!surface.isConnected) return
+          // Stop presenting the last frame while the app bridge settles the route.
+          if (leaving) surface.dataset.slideExited = 'true'
+          owner.callMethod('viewFinished', {epoch, phase})
+        }
+        // A fresh entrance only translates. A return (or interrupted return)
+        // also blends the live pages, keeping the last visible frame continuous.
+        this.slide.play(target, duration, easing, opacityDistance ? undefined : finish)
+        this.fade.play(targetOpacity, duration, easing, opacityDistance ? finish : undefined)
         return
       }
-      if (phase === 'entering' || leaving) surface.style.setProperty('--slide-easing', easing)
-      if (phase === 'idle') delete surface.dataset.slideReady
-      if (phase !== 'entering') return
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (surface.isConnected && surface.dataset.routePhase === 'entering') surface.dataset.slideReady = 'true'
-      }))
+      if (previous?.phase === phase && previous.epoch === epoch) return
+      const style = surface.style
+      if (phase === 'idle' || phase === 'open') { style.removeProperty('animation'); return }
+      let from = leaving ? 0 : 1
+      let fromOpacity = 1
+      if (style.animationName) {
+        // Read the presented translation only when reversing a CSS animation.
+        const presented = getComputedStyle(surface)
+        const matrix = presented.transform
+        fromOpacity = Number(presented.opacity)
+        if (matrix !== 'none') {
+          const values = matrix.slice(matrix.indexOf('(') + 1, -1).split(',')
+          from = Number(values[values.length === 16 ? 12 : 4]) / PANEL_OFFSET
+        }
+      }
+      const distance = Math.max(Math.abs((leaving ? 1 : 0) - from), Math.abs(targetOpacity - fromOpacity))
+      const duration = distance * (leaving ? exitDuration : enterDuration)
+      style.setProperty('--panel-slide-start', panelSlideTransform(from))
+      style.setProperty('--panel-slide-start-opacity', String(fromOpacity))
+      style.animation = `${leaving ? 'panel-return' : 'editor-reveal'} ${duration}ms ${easing} both`
     }
   }
 }
 </script>
 
 <style scoped>
-.slide-detail { transform:translate3d(100%,0,0); transition:transform var(--settings-route-duration) var(--slide-easing,ease); }
-.slide-detail[data-route-phase="entering"][data-slide-ready="true"],.slide-detail[data-route-phase="open"] { transform:translate3d(0,0,0); }
-.slide-detail[data-slide-driver="native"] { transition:none; }
-.slide-detail[data-route-phase="open"]:not([data-slide-ready="true"]) { transition:none; }
+.slide-detail { transform:translate3d(var(--panel-offset),0,0); }
+.slide-detail[data-route-phase="open"],.slide-detail.route-leaving { transform:translate3d(0,0,0); }
 .slide-detail.route-moving { will-change:transform; }
-.slide-detail.route-leaving { pointer-events:none; transition-duration:var(--settings-route-exit-duration); }
-.reduced-motion .slide-detail { transition:none !important; }
-@media (prefers-reduced-motion:reduce) { .slide-detail { transition-duration:.001ms !important; } }
+.slide-detail.route-leaving { pointer-events:none; }
+.slide-detail.route-leaving[data-slide-exited="true"] { visibility:hidden; }
+.reduced-motion .slide-detail { animation-duration:.001ms !important; }
+@media (prefers-reduced-motion:reduce) { .slide-detail { animation-duration:.001ms !important; } }
 </style>

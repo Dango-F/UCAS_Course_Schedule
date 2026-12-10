@@ -6,7 +6,7 @@
    The preview follows the inner width of its grouped settings card. */
 /* Center on the unscrolled ninth period, using the same anchor on every tab.
    On short screens keep the full capsule above the safe bottom instead. */
-.liquid-nav { position:absolute; z-index:20; left:46px; right:46px; --navigation-safe-gap:12px; top:clamp(0px,calc(var(--navigation-anchor-center,85%) - 28px),calc(100% - 56px - var(--navigation-safe-gap) - env(safe-area-inset-bottom,0px))); height:56px; pointer-events:none; }
+.liquid-nav { position:absolute; z-index:20; left:46px; right:46px; --navigation-safe-gap:12px; --nav-height:var(--navigation-row-height,60px); top:clamp(0px,calc(var(--navigation-anchor-center,85%) - var(--nav-height) / 2),calc(100% - var(--nav-height) - var(--navigation-safe-gap) - env(safe-area-inset-bottom,0px))); height:var(--nav-height); pointer-events:none; }
 /* Keep lens nodes and anchor measurements alive while a settings detail is open.
    Use an attribute: Vue must not overwrite the motion controller's live classes. */
 .liquid-nav[data-navigation-hidden="true"] { visibility:hidden; }

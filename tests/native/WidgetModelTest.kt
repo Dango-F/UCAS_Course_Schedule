@@ -21,6 +21,12 @@ fun main(args: Array<String>) {
         check(WidgetSelector.select(snapshot, "valid", row.end).current.none { it.id == row.id })
         check(WidgetSelector.select(snapshot, "valid", row.end).remaining == 1)
     }
+    test("Appointments carry clock times without teaching sections") {
+        val row = snapshot.courses.first()
+        val timed = row.copy(id = "timed", startSection = 0, endSection = 0)
+        val restored = WidgetSnapshot.parse(snapshot.copy(courses = listOf(timed)).json(row.start).toString())
+        check(restored.courses.single() == timed)
+    }
     test("All daily courses retained after end; remaining is occurrence count") {
         val state = WidgetSelector.select(snapshot, "valid", at("2026-09-14", "23:00"))
         check(state.today.size == 2 && state.remaining == 0)

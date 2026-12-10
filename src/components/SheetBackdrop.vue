@@ -1,5 +1,7 @@
 <template>
-  <view class="sheet-backdrop" :exit-epoch="exitEpoch" :change:exit-epoch="sheetView.setExit"
+  <view :class="[exitEpoch < 0 ? 'parked-sheet-backdrop' : 'sheet-backdrop', { 'panel-motion': panelMotion, suspended }]"
+    :inert="exitEpoch < 0 || suspended || undefined" :aria-hidden="exitEpoch < 0 || suspended ? 'true' : undefined"
+    :data-sheet-epoch="exitEpoch" :exit-epoch="exitEpoch" :change:exit-epoch="sheetView.setExit"
     @click="$emit('close')" @touchmove.stop.prevent>
     <view class="sheet-scrim" aria-hidden="true" />
     <slot />
@@ -9,7 +11,7 @@
 import { defineComponent } from 'vue'
 
 export default defineComponent({
-  props: { exitEpoch: { type: Number, required: true } },
+  props: { exitEpoch: { type: Number, required: true }, panelMotion: Boolean, suspended: Boolean },
   emits: ['close', 'finished'],
   methods: {
     finishClose(epoch: number) { this.$emit('finished', epoch) }
@@ -18,6 +20,7 @@ export default defineComponent({
 </script>
 <script module="sheetView" lang="renderjs">
 import { createSurfaceMotion, SURFACE_ENTER_EASING, SURFACE_EXIT_EASING } from './surface-motion.js'
+import { PANEL_ENTER_DURATION, PANEL_EXIT_DURATION, PANEL_EXIT_EASING, PANEL_OFFSET } from './panel-slide'
 
 function ignoreExitClick(event) { event.stopPropagation() }
 function remainingDuration(full, closing, offset, opacity) {
@@ -28,7 +31,8 @@ function remainingDuration(full, closing, offset, opacity) {
 }
 export default {
   mounted() {
-    if (this.$el && this.$ownerInstance && this.sheetEpoch == null) this.setExit(0, null, this.$ownerInstance, this)
+    const epoch = this.$el?.dataset?.sheetEpoch
+    if (epoch != null && this.$ownerInstance && this.sheetEpoch == null) this.setExit(Number(epoch), null, this.$ownerInstance, this)
   },
   beforeUnmount() {
     this.reduce?.removeEventListener?.('change', this.onPreference)
@@ -40,10 +44,28 @@ export default {
   methods: {
     setExit(epoch, previous, owner, instance) {
       const backdrop = instance.$el
-      const sheet = backdrop?.querySelector?.('.sheet')
+      const sheet = backdrop?.querySelector?.('[data-sheet-id]')
       const scrim = backdrop?.querySelector?.('.sheet-scrim')
       if (!backdrop?.querySelector || this.sheetEpoch === epoch) return
+      const panelMotion = backdrop.classList.contains('panel-motion')
+      // Blend the sheet and scrim as one layer so their closing frames reveal
+      // the live timetable together, including when an entrance is reversed.
+      const fadeLayer = panelMotion ? backdrop : scrim
       this.waitForSheet?.disconnect()
+      if (epoch < 0) {
+        this.sheetEpoch = epoch
+        clearTimeout(this.exitFallback)
+        if (sheet) sheet.onanimationend = null
+        this.cssFinish = null
+        this.sheetSlide?.play(1, 0)
+        this.shade?.play(0, 0)
+        backdrop.removeEventListener('click', ignoreExitClick, true)
+        backdrop.removeAttribute('data-exiting')
+        backdrop.removeAttribute('data-sheet-driver')
+        sheet?.style.removeProperty('--sheet-start-transform')
+        fadeLayer?.style.removeProperty('--sheet-start-opacity')
+        return
+      }
       if (!sheet || !scrim) {
         this.waitForSheet = new MutationObserver(() => this.setExit(epoch, previous, owner, instance))
         this.waitForSheet.observe(backdrop, {childList:true, subtree:true})
@@ -60,12 +82,15 @@ export default {
         }
         this.reduce.addEventListener?.('change', this.onPreference)
       }
-      const fullDuration = this.reduce.matches || backdrop.classList.contains('no-motion') ? 0 : Number(sheet.dataset.motionDuration)
-      const easing = epoch ? SURFACE_EXIT_EASING : SURFACE_ENTER_EASING
+      const baseDuration = panelMotion ? (epoch ? PANEL_EXIT_DURATION : PANEL_ENTER_DURATION) : Number(sheet.dataset.motionDuration)
+      const fullDuration = this.reduce.matches || backdrop.classList.contains('no-motion') ? 0 : baseDuration
+      const exitEasing = panelMotion ? PANEL_EXIT_EASING : SURFACE_EXIT_EASING
+      const easing = epoch ? exitEasing : SURFACE_ENTER_EASING
       if (sheet.animate) {
         if (!this.sheetSlide) {
-          this.sheetSlide = createSurfaceMotion(sheet, 'transform', y => `translate3d(0,${y*100}%,0)`, 1)
-          this.shade = createSurfaceMotion(scrim, 'opacity', String, 0)
+          const translate = panelMotion ? y => `translate3d(0,${y * PANEL_OFFSET}px,0)` : y => `translate3d(0,${y * 100}%,0)`
+          this.sheetSlide = createSurfaceMotion(sheet, 'transform', translate, 1)
+          this.shade = createSurfaceMotion(fadeLayer, 'opacity', String, 0)
         }
         backdrop.dataset.sheetDriver = 'native'
         if (epoch) {
@@ -80,29 +105,39 @@ export default {
         const finished = () => {
           if (--pending === 0 && epoch && backdrop.isConnected && this.sheetEpoch === epoch) owner.callMethod('finishClose', epoch)
         }
-        this.shade.play(epoch ? 0 : 1, duration, 'ease', finished)
+        this.shade.play(epoch ? 0 : 1, duration, panelMotion ? easing : 'ease', finished)
         this.sheetSlide.play(epoch ? 1 : 0, duration, easing, finished)
         return
       }
       clearTimeout(this.exitFallback)
       sheet.onanimationend = null
       this.cssFinish = null
+      if (panelMotion && !fullDuration) {
+        // A zero-duration CSS animation can still present its first keyframe
+        // until the next paint. Apply the resting style directly instead.
+        backdrop.dataset.sheetDriver = 'instant'
+        backdrop.removeAttribute('data-exiting')
+        backdrop.removeEventListener('click', ignoreExitClick, true)
+        if (epoch) owner.callMethod('finishClose', epoch)
+        return
+      }
       let duration = fullDuration
       // A tap or a reopen can interrupt the other animation between two frames.
       if (backdrop.dataset.sheetDriver === 'css') {
-        const opacity = getComputedStyle(scrim).opacity
+        const opacity = getComputedStyle(fadeLayer).opacity
         const transform = getComputedStyle(sheet).transform
         if (Number(opacity) > 0 && Number(opacity) < 1) {
           const rect = sheet.getBoundingClientRect()
           if (rect.height) {
-            const offset = 1 - (backdrop.getBoundingClientRect().bottom - rect.top) / rect.height
+            const offset = (rect.bottom - backdrop.getBoundingClientRect().bottom) / (panelMotion ? PANEL_OFFSET : rect.height)
             duration = remainingDuration(fullDuration, epoch, offset, Number(opacity))
           }
         }
-        scrim.style.setProperty('--sheet-start-opacity', opacity)
+        fadeLayer.style.setProperty('--sheet-start-opacity', opacity)
         sheet.style.setProperty('--sheet-start-transform', transform)
       }
       backdrop.style.setProperty('--sheet-duration', duration + 'ms')
+      if (panelMotion) sheet.style.setProperty('--sheet-offset', PANEL_OFFSET + 'px')
       backdrop.style.setProperty('--sheet-easing', easing)
       backdrop.dataset.sheetDriver = 'css'
       if (epoch && !duration) { owner.callMethod('finishClose', epoch); return }

@@ -13,7 +13,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { closeNativeLaunchScreen } from '../services/launch-screen'
 
 const props = defineProps<{ ready: boolean; reducedMotion: boolean }>()
-const emit = defineEmits<{ (event: 'finished'): void }>()
+const emit = defineEmits<{ (event: 'reveal' | 'finished'): void }>()
 const visible = ref(true)
 const playing = ref(false)
 const leaving = ref(false)
@@ -51,6 +51,7 @@ async function start(): Promise<void> {
     if (quiet.value) { finish(); return }
     later(() => {
       leaving.value = true
+      emit('reveal')
       // A busy launch can delay the start of the 220 ms fade. Measure the
       // missing-event fallback from the exit, after the view has been updated.
       void nextTick(() => { if (!disposed && visible.value) later(finish, 400) })

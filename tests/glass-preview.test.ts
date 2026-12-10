@@ -24,7 +24,7 @@ describe('glass preview comparison lifecycle', () => {
   }
   it('shows default only while held, preserving the latest chosen value', () => {
     const f = fixture()
-    expect(createGlassNavigation).toHaveBeenCalledWith(f.lensRoot, expect.objectContaining({navMotion:'flow',touchLight:false,qElastic:false}), expect.any(Function))
+    expect(createGlassNavigation).toHaveBeenCalledWith(f.lensRoot, expect.objectContaining({navMotion:'flow',touchLight:false,qElastic:false}), expect.any(Function), undefined)
     f.event(f.button,'pointerdown',{pointerId:1,button:0,isPrimary:true})
     expect(f.root.dataset.comparing).toBe('true')
     expect(f.lens.setClarity).toHaveBeenLastCalledWith(75)

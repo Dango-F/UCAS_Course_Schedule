@@ -79,7 +79,7 @@ describe('bounded calendar view preparation', () => {
     const f = fixture()
     f.sync(3, 'list', [1, 2, 3, 4, 5])
     f.sync(20, 'list', [18, 19, 20])
-    expect(Object.keys(f.views())).toEqual(['20'])
+    expect(Object.keys(f.views())).toEqual(['19', '20'])
     vi.advanceTimersByTime(96)
     expect(Object.keys(f.views())).toEqual(['18', '19', '20'])
     f.dispose()
@@ -92,5 +92,54 @@ describe('bounded calendar view preparation', () => {
     vi.runAllTimers()
     f.sync(4, 'grid', [2, 3, 4, 5, 6])
     expect(f.publish).toHaveBeenCalledTimes(count)
+  })
+
+  it('keeps both adjacent weeks ready and admits the far week after the matching release', () => {
+    const f = fixture()
+    const first = { week: 4, token: 1, duration: 180 }
+    const initial = f.views()
+    f.holdFarWeek(first)
+    f.sync(4, 'grid', [2, 3, 4, 5, 6])
+    vi.advanceTimersByTime(120)
+    expect(f.views()).toBe(initial)
+    const second = { week: 5, token: 2, duration: 170 }
+    f.holdFarWeek(second)
+    f.sync(5, 'grid', [3, 4, 5, 6, 7])
+    f.weekSettled(first)
+    vi.advanceTimersByTime(96)
+    expect(f.views()[6]?.active).toBe('grid')
+    expect(f.views()[7]).toBeUndefined()
+    f.weekSettled(second)
+    vi.advanceTimersByTime(48)
+    expect(f.views()[7]?.active).toBe('grid')
+    f.dispose()
+  })
+
+  it('recovers if the WebView backgrounds before acknowledging a release', () => {
+    const f = fixture()
+    f.holdFarWeek({ week: 4, token: 1, duration: 120 })
+    f.sync(4, 'grid', [2, 3, 4, 5, 6])
+    vi.advanceTimersByTime(320)
+    expect(f.views()[6]?.active).toBe('grid')
+    f.dispose()
+  })
+  it('reuses the trailing page on reversal and bounds the cache on further travel', () => {
+    const f = fixture()
+    function move(week: number, token: number) {
+      const release = { week, token, duration: 120 }
+      f.holdFarWeek(release)
+      f.sync(week, 'grid', [week-2, week-1, week, week+1, week+2])
+      f.weekSettled(release)
+      vi.advanceTimersByTime(90)
+    }
+    move(4, 1)
+    const cached = f.views()
+    expect(Object.keys(cached)).toHaveLength(6)
+    move(3, 2)
+    expect(f.views()).toBe(cached)
+    move(4, 3)
+    move(5, 4)
+    expect(Object.keys(f.views())).toEqual(['2', '3', '4', '5', '6', '7'])
+    f.dispose()
   })
 })

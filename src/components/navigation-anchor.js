@@ -1,4 +1,4 @@
-import { navigationAnchorPercent } from './calendar-geometry.js'
+import { CALENDAR_ROW_HEIGHT, navigationAnchorPercent } from './calendar-geometry.js'
 
 // These measurable references stay mounted across tabs and list/grid modes.
 // No scroll listener or permanent frame loop: navigation must not chase rows
@@ -27,6 +27,7 @@ export function createNavigationAnchor(root) {
   for (const element of [canvas, header, heading]) observer?.observe(element, { box:'border-box' })
   win.addEventListener('resize', schedule)
   win.visualViewport?.addEventListener('resize', schedule)
+  root.style.setProperty('--navigation-row-height', CALENDAR_ROW_HEIGHT + 'px')
   update()
   return { destroy() {
     disposed = true

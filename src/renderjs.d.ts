@@ -9,14 +9,20 @@ declare module 'vue' {
     editorView: { enter(quiet: boolean): void }
     sheetView: { setExit(epoch: number): void }
     slideView: { prepare(phase: string): void }
+    idleView: { configure(job?: { step: number; quiet: number }): void }
     glassPreview: { configure(config: { clarity:number; navMotion:'flow' | 'hop'; qElastic:boolean }): void }
+    nativeNav: {
+      configure(config: { epoch: number; activeIndex: number; visible: boolean; reducedMotion: boolean; navVisibility: 'fixed' | 'auto'; launchFade: boolean; controlsOpen: boolean; blur: number; tint: number; items: ReadonlyArray<{ label: string; icon: string; aria: string }> }): void
+    }
     glassNav: {
-      configure(config: { week: number; activeIndex: number; reducedMotion: boolean; clarity: number; navMotion:'flow' | 'hop'; qElastic:boolean; navVisibility:'fixed' | 'auto' }): void
+      configure(config: { activeIndex: number; reducedMotion: boolean; clarity: number; navMotion:'flow' | 'hop'; qElastic:boolean; navVisibility:'fixed' | 'auto' }): void
     }
     nativeSwipe: {
-      configure(config: { week: number; maxWeek: number; reducedMotion: boolean; revision: number }): void
+      waitForDetail(week: number): void
+      positionPager(command: { week: number; smooth: boolean; quiet: boolean; revision: number }): void
+      syncSettledWeek(week: number): void
       dismissGridAdd(): void
     }
-    nativeSwipeV3: Pick<ComponentCustomProperties['nativeSwipe'], 'configure'>
+    nativeSwipeV3: { configure(config: { week: number; maxWeek: number; reducedMotion: boolean; revision: number }): void }
   }
 }

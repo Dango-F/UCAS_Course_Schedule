@@ -14,6 +14,7 @@
             <view class="directory-links">
               <SettingsEntry v-for="item in group.entries" :id="'settings-entry-' + item" :key="item"
                 v-bind="directoryEntries[item]" :data-settings-entry="item" role="button" tabindex="0"
+                :prepare-work="item === 'appearance' ? nextPreparation : undefined" @prepare="preparePart"
                 @touchstart.passive="prepareOnIntent(item)" @mouseenter="prepareOnIntent(item)" @focus="prepareOnIntent(item)"
                 @click="openSection(item)" @keydown.enter.prevent="openSection(item)" @keydown.space.prevent="openSection(item)" />
             </view>
@@ -62,8 +63,33 @@
       <view v-if="displayedSection === 'appearance'" class="settings-section">
         <view class="section-heading"><text class="section-title">界面体验</text></view>
         <view class="settings-card preference-card">
-          <GlassClaritySetting :preview-active="section === 'appearance'" :prepare-preview="preparedParts >= 3" />
-          <NavigationMotionSetting v-if="section === 'appearance' || preparedParts >= 2" />
+          <button tabindex="0" class="preference-row" role="switch" aria-label="液态玻璃" :aria-describedby="showGlassPerformanceNote ? 'liquid-glass-performance-note' : undefined" :aria-checked="appearance.glassEnabled"
+            @click="toggleLiquidGlass" @keydown.enter.prevent="toggleLiquidGlass" @keydown.space.prevent="toggleLiquidGlass">
+            <view class="preference-copy"><text>液态玻璃</text><text class="preference-help">{{ appearance.glassEnabledSaveError ? '设置未能保存到设备' : '关闭后使用普通导航栏' }}</text></view><view class="setting-switch" :class="{ on: appearance.glassEnabled }"><view/></view>
+          </button>
+          <view v-if="showGlassPerformanceNote" id="liquid-glass-performance-note" class="glass-performance-note">
+            <AppIcon aria-hidden="true" name="alert-circle" :size="12" color="#b53d38" />
+            <text>开启后，部分设备在切周或使用导航栏时可能卡顿。</text>
+          </view>
+          <NativeGlassSetting v-if="appearance.glassEnabled" />
+          <view v-if="nativeGlassActive" class="native-material-settings">
+            <view v-for="control in nativeControls" :key="control.key" class="native-control">
+              <view class="native-control-label">
+                <text>{{ control.label }}</text>
+                <view class="native-control-actions">
+                  <button class="native-reset" :aria-label="'恢复默认' + control.label" :title="'恢复默认' + control.label"
+                    @click="appearance.setNativeControl(control.key, DEFAULT_NATIVE_MATERIAL[control.key], true)">
+                    <AppIcon name="reset" :size="18" color="#426b8e" />
+                  </button>
+                  <text class="number">{{ appearance.nativeMaterial[control.key] }}%</text>
+                </view>
+              </view>
+              <view class="native-control-slot" :data-native-control="control.key" />
+            </view>
+            <text v-if="appearance.nativeSaveError" role="status">设置未能保存到设备，请重试。</text>
+          </view>
+          <GlassClaritySetting v-else :preview-active="section === 'appearance' && !nativeGlassActive" :prepare-preview="preparedParts >= 2 && !nativeGlassActive" />
+          <NavigationMotionSetting v-if="!nativeGlassActive && (section === 'appearance' || preparedParts >= 3)" />
           <NavigationVisibilitySetting v-if="section === 'appearance' || preparedParts >= 4" />
           <button tabindex="0" class="preference-row" role="switch" aria-label="减少动画" :aria-checked="store.reducedMotion" @click="store.reducedMotion = !store.reducedMotion" @keydown.enter.prevent="store.reducedMotion = !store.reducedMotion" @keydown.space.prevent="store.reducedMotion = !store.reducedMotion">
             <view class="preference-copy"><text>减少动画</text><text class="preference-help">采用更安静、直接的切换效果</text></view><view class="setting-switch" :class="{ on: store.reducedMotion }"><view /></view>
@@ -161,8 +187,9 @@
           <SettingsEntry v-if="availableUpdate" icon="lake" :label="'发现新版本 ' + availableUpdate.versionName"
             description="查看更新内容与下载方式" @click="emit('update', availableUpdate)" />
           <SettingsEntry icon="refresh" :label="checkingUpdate ? '正在检查更新…' : '检查更新'"
-            :description="updateMessage || '每天首次联网打开或回到前台时检查'" :aria-busy="checkingUpdate" @click="checkManually" />
+            :description="updateMessage || '每天首次联网打开或回到前台时检查'" :update-available="!!availableUpdate" :aria-busy="checkingUpdate" @click="checkManually" />
         </view>
+        <text v-if="androidUpdates" class="update-proxy-hint">连接 GitHub 较慢时，可使用代理。</text>
         <view class="about-data"><AppIcon name="shield" :size="22" color="#587f80"/><view><text>数据留在你的设备</text><text>导入的课表、玻璃通透度和切换效果保存在本地。教师、考核、节次显示和减少动画设置在本次运行中生效。</text></view></view>
         <view class="settings-note"><AppIcon name="info" :size="17" color="#8093a8"/><text>{{ store.isDemo ? '当前使用示例课表，示例课程编辑只在本次预览中生效。请从「学期与导入」导入真实课表。' : '重新导入会先展示读取结果供你确认。请保管好设备上的课表数据。' }}</text></view>
       </view>
@@ -180,7 +207,11 @@ import SemesterWeekCalendar from './SemesterWeekCalendar.vue'
 import SettingsEntry from './SettingsEntry.vue'
 import NativeScrollArea from './NativeScrollArea.vue'
 import ImportLoadingPreview from './ImportLoadingPreview.vue'
+import { useAppearanceStore } from '../stores/appearance'
+import { DEFAULT_NATIVE_MATERIAL } from '../domain/glass-material'
 import GlassClaritySetting from './GlassClaritySetting.vue'
+import NativeGlassSetting from './NativeGlassSetting.vue'
+import { nativeGlassAvailable, nativeGlassFailed } from '../services/native-glass'
 import NavigationMotionSetting from './NavigationMotionSetting.vue'
 import NavigationVisibilitySetting from './NavigationVisibilitySetting.vue'
 import WidgetSettings from './WidgetSettings.vue'
@@ -195,10 +226,19 @@ import { createSettingsRoute, SETTINGS_ROUTE_EXIT_DURATION, type SettingsSection
 import SettingsSlide from './SettingsSlide.vue'
 import { SHOW_DEVELOPER_TOOLS } from './navigation-items'
 
-const props = defineProps<{ visible: boolean; active: boolean }>()
+const props = defineProps<{ visible: boolean; active: boolean; canPrepare: boolean }>()
 const emit = defineEmits<{ import: []; 'detail-change': [phase: SlidePhase]; update: [release: AppRelease] }>()
 
+const appearance = useAppearanceStore()
 const store = useScheduleStore()
+const showGlassPerformanceNote = ref(false)
+const nativeControls = [{ key:'blur', label:'模糊量' }, { key:'tint', label:'染色强度' }] as const
+const nativeGlassActive = computed(() => appearance.glassEnabled && appearance.glassEngine === 'native' && nativeGlassAvailable.value && !nativeGlassFailed.value)
+function toggleLiquidGlass(): void {
+  const enabled = !appearance.glassEnabled
+  appearance.setGlassEnabled(enabled)
+  showGlassPerformanceNote.value = enabled
+}
 const widgetId = ref<number | undefined>()
 const widgetSettingsRef = ref<InstanceType<typeof WidgetSettings> | null>(null)
 const widgetNotice = ref<WidgetNoticePayload | null>(null)
@@ -232,47 +272,26 @@ const sections = {
   preview: { title:'预览实验室', description:'对比加载动画与示例课表。' },
   about: { title:'关于湖畔课表', description:'' }
 }
-// Prepare one likely destination after the tab's landing animation. The
-// directory remains interactive and the parked preview owns no glass renderer.
-const appearanceReady = ref(false)
 const preparedParts = ref(0)
-let prepareTimer: ReturnType<typeof setTimeout> | undefined
-let prepareIdle: number | undefined
-function cancelPreparation() {
-  clearTimeout(prepareTimer)
-  if (prepareIdle !== undefined && typeof cancelIdleCallback === 'function') cancelIdleCallback(prepareIdle)
-  prepareIdle = undefined
+watch(section, page => {
+  if (page === 'appearance') { preparedParts.value = 4; return }
+  showGlassPerformanceNote.value = false
+  if (page !== 'home') preparedParts.value = 0
+})
+const nextPreparation = computed(() => {
+  if (!props.canPrepare || section.value !== 'home' || preparedParts.value >= 4) return
+  const step = preparedParts.value + 1
+  return { step, quiet: props.visible ? 40 : step === 1 ? 900 : 180 }
+})
+function preparePart(step: number) {
+  if (nextPreparation.value?.step === step) preparedParts.value = step
 }
-watch([() => props.visible, section], ([visible, page]) => {
-  cancelPreparation()
-  if (!visible || (page !== 'home' && page !== 'appearance')) {
-    appearanceReady.value = false
-    preparedParts.value = 0
-    return
-  }
-  if (page === 'appearance') { appearanceReady.value = true; preparedParts.value = 4; return }
-  if (appearanceReady.value) return
-  const prepare = () => {
-    if (!props.visible || section.value !== 'home') return
-    appearanceReady.value = true
-    preparedParts.value++
-    // Give the browser a rendering opportunity between groups of new text.
-    if (preparedParts.value < 4) prepareTimer = setTimeout(whenIdle, 20)
-  }
-  function whenIdle() {
-    if (typeof requestIdleCallback === 'function') prepareIdle = requestIdleCallback(prepare)
-    else prepare()
-  }
-  prepareTimer = setTimeout(whenIdle, 480)
-}, { immediate:true })
-const displayedSection = computed(() => section.value === 'home' && appearanceReady.value ? 'appearance' : section.value)
-const sectionInfo = computed(() => sections[displayedSection.value])
 function prepareOnIntent(item: SettingsSection) {
-  if (item !== 'appearance' || preparedParts.value === 4 || !props.visible || section.value !== 'home') return
-  cancelPreparation()
-  appearanceReady.value = true
-  preparedParts.value = 4
+  if (item === 'appearance' && props.visible && section.value === 'home')
+    preparedParts.value = Math.max(preparedParts.value, 2)
 }
+const displayedSection = computed(() => section.value === 'home' && preparedParts.value ? 'appearance' : section.value)
+const sectionInfo = computed(() => sections[displayedSection.value])
 const semesterEditing = ref(false)
 const calendarOpen = ref(false)
 const semesterMonday = ref(store.schedule.semester.monday)
@@ -328,7 +347,7 @@ const directoryEntries = computed(() => ({
   appearance: { label: sections.appearance.title, description: '玻璃质感与动画', icon: 'settings', value: store.reducedMotion ? '减少动态' : undefined },
   widgets: { label: sections.widgets.title, description: '查看样式并添加小组件', icon: 'grid' },
   preview: { label: sections.preview.title, description: store.isDemo ? '加载动效与示例课表' : '加载动效对比', icon: 'motion' },
-  about: { label: sections.about.title, description: '版本、制作者与本地数据', icon: 'lake', value: availableUpdate.value ? '有新版本' : undefined }
+  about: { label: sections.about.title, description: '版本、制作者与本地数据', icon: 'lake', value: availableUpdate.value ? '有新版本' : undefined, updateAvailable: !!availableUpdate.value }
 }))
 const directoryGroups: { label: string; entries: Exclude<SettingsSection, 'home'>[] }[] = [
   { label: '课表', entries: ['semester', 'display'] },
@@ -393,7 +412,13 @@ function playDemo(): void {
   demoTimer = setTimeout(finish, 3000)
 }
 
-watch(() => props.visible, isVisible => { if (!isVisible) { cancelDemo(); widgetNotice.value = null } })
+watch(() => props.visible, isVisible => {
+  if (!isVisible) {
+    cancelDemo()
+    widgetNotice.value = null
+    showGlassPerformanceNote.value = false
+  }
+})
 watch(() => props.active, active => {
   if (active) return
   if (section.value !== 'home') { route.back(); route.transitionEnd() }
@@ -404,7 +429,6 @@ watch(() => props.active, active => {
 })
 watch(() => store.reducedMotion, reduced => { if (reduced) route.disableMotion() })
 onUnmounted(() => {
-  cancelPreparation()
   cancelDemo()
   route.dispose()
 })
@@ -467,6 +491,7 @@ onUnmounted(() => {
 .about-maker { margin-top:18px; color:#657e98; font-size:11px; font-weight:550; }
 .about-version { margin-top:8px; color:#8b9caf; font-size:10px; }
 .update-links { margin-top:12px; }
+.update-proxy-hint { display:block; margin:6px 12px 0; color:#687a8d; font-size:11px; line-height:1.45; }
 .about-data { display:flex; align-items:flex-start; gap:12px; margin:23px 4px; }
 .about-data > view:last-child { display:flex; flex-direction:column; gap:7px; }
 .about-data text:first-child { color:#32465e; font-size:13px; font-weight:550; }
@@ -481,6 +506,17 @@ onUnmounted(() => {
 .preference-copy { display:flex; min-width:0; flex-direction:column; gap:4px; }
 .preference-copy text:first-child { color:#2e3d51; font-size:13px; font-weight:600; }
 .preference-help { color:#60748a; font-size:11px; line-height:1.4; }
+.native-material-settings { padding:4px 14px 0; }
+.native-control { padding-top:10px; border-bottom:1px solid #eff2f6; }
+.native-control-actions { display:grid; grid-template-columns:44px 5ch; column-gap:4px; align-items:center; }
+.native-reset { width:44px; height:44px; display:grid; align-items:center; justify-items:end; }
+.native-reset::after { border:0; }
+.native-control-label { display:flex; align-items:center; justify-content:space-between; color:#2e3d51; font-size:13px; font-weight:650; }
+.native-control-label .number { color:#527da8; }
+.native-control-slot { height:44px; }
+.glass-performance-note { display:flex; align-items:flex-start; gap:6px; margin:0 14px 8px; color:#b53d38; font-size:10px; line-height:1.35; }
+.glass-performance-note .app-icon { margin-top:1px; }
+.glass-performance-note + .glass-clarity-setting { padding-top:0; }
 .setting-switch { width:37px; height:22px; flex-shrink:0; padding:2px; border-radius:13px; background:#dfe5ec; transition:background .15s ease; }
 .setting-switch view { width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 3px #1d2b3b20; transition:transform .15s ease; }
 .setting-switch.on { background:#527da8; }

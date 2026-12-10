@@ -91,10 +91,10 @@ describe('V2 view-layer compositor lifecycle', () => {
     const config = { week, maxWeek: 20, revision: 0, reducedMotion }
     const notify = vi.fn()
     const controller = createStableWeekController(root, config, notify)
-    function touch(type: string, x: number, y = 100) {
+    function touch(type: string, x: number, y = 100, target?: { closest: (selector: string) => unknown }) {
       time += 16
       const p = { identifier: 1, clientX: x, clientY: y }
-      handlers.get(type)?.({ touches: type === 'touchend' || type === 'touchcancel' ? [] : [p], changedTouches: [p], cancelable: true, preventDefault() {} })
+      handlers.get(type)?.({ target, touches: type === 'touchend' || type === 'touchcancel' ? [] : [p], changedTouches: [p], cancelable: true, preventDefault() {} })
     }
     return { config, notify, controller, touch, track, handlers, attrs, scrollers, cachedScroller, reads: () => reads,
       ready(weeks: number[]) { panels = weeks.map(week => makePanel(week - 1)); refreshPanels() },
@@ -107,6 +107,17 @@ describe('V2 view-layer compositor lifecycle', () => {
     expect(f.notify).toHaveBeenCalledWith({ week: 4, revision: 0 })
     expect(panelObservation.attributes).toBe(true)
     expect(panelObservation.attributeFilter).toEqual(['data-calendar-panel', 'data-calendar-view'])
+    f.controller.destroy()
+  })
+  it('rejects the swipe click but accepts a new tap on a settled course', () => {
+    const f = fixture(3, true)
+    const tile = { closest: () => true }
+    const event = { preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() }
+    f.touch('touchstart', 300); f.touch('touchmove', 60); f.touch('touchend', 60, 100, tile)
+    f.handlers.get('click')!(event)
+    f.touch('touchstart', 65, 100, tile); f.touch('touchend', 65, 100, tile)
+    f.handlers.get('click')!(event)
+    expect(event.preventDefault).toHaveBeenCalledTimes(1)
     f.controller.destroy()
   })
   it('hands the release to the browser without reading layout and rejects its stale completion after interruption', () => {

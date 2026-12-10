@@ -1,6 +1,9 @@
 /** A visual control, not a physical light-transmission percentage. */
 export const DEFAULT_GLASS_CLARITY = 75
 
+// CSS at 75 uses a subpixel blur and about 7% surface tint.
+export const DEFAULT_NATIVE_MATERIAL = { blur: 1, tint: 7 } as const
+
 const BALANCED_GLASS_CLARITY = 80
 
 export function normalizeGlassClarity(value: unknown): number {

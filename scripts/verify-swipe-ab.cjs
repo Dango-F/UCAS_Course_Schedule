@@ -24,7 +24,7 @@ async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ucas-swipe-ab-'));
   const edge = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-  const child = spawn(edge, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+  const child = spawn(edge, ['--headless=new', '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
   let socket;
   try {
     const portFile = path.join(profile, 'DevToolsActivePort');
@@ -97,8 +97,8 @@ async function main() {
     }
     async function chooseVersion(version) {
       if (!comparisonMode) {
-        assert.equal(version, 2, 'release only allows version two');
-        await waitFor(`Boolean(document.querySelector('#calendar-native-root'))`);
+        assert.equal(version, 2);
+        await waitFor(`Boolean(document.querySelector('#calendar-native-root .week-pager .week-page'))`);
         return;
       }
       await evaluate(`document.querySelector('[aria-label="预览设置"],[aria-label="课表设置"]').click()`);
@@ -114,41 +114,6 @@ async function main() {
       await touch('touchStart', from);
       for (let i = 1; i <= steps; i++) { await sleep(delay); await touch('touchMove', from + (to - from) * i / steps); }
       await touch('touchEnd');
-    }
-    async function sampleNextWeekPull() {
-      // Seek within the same touchend event, then restore the playhead before paint.
-      await evaluate(`document.querySelector('.calendar-native').addEventListener('touchend', () => {
-        const track = document.querySelector('.week-track');
-        const animation = track.getAnimations()[0];
-        const effect = animation.effect;
-        const playhead = animation.currentTime;
-        const duration = effect.getTiming().duration;
-        const frames = effect.getKeyframes();
-        const from = new DOMMatrixReadOnly(frames[0].transform).m41;
-        const to = new DOMMatrixReadOnly(frames.at(-1).transform).m41;
-        window.weekPull = { duration, remaining: Math.abs(to - from), samples: [] };
-        for (let i = 0; i < 100; i++) {
-          animation.currentTime = i * duration / 100;
-          const x = new DOMMatrixReadOnly(getComputedStyle(track).transform).m41;
-          window.weekPull.samples.push({ position: (x - from) / (to - from), baseline: effect.getComputedTiming().progress });
-        }
-        animation.currentTime = playhead ?? 0;
-      }, { capture: true, once: true })`);
-    }
-    async function checkWeekPull(label) {
-      const { samples, duration, remaining } = await evaluate('window.weekPull');
-      const steps = samples.slice(1).map(({ position, baseline }, i) => ({
-        baseline, step: position - samples[i].position, lag: baseline - position
-      }));
-      const maxLag = Math.max(...steps.map(s => s.lag));
-      assert.ok(steps.every(s => s.step >= 0 && s.lag >= -0.0001), 'continuous travel toward the destination');
-      assert.ok(steps.filter(s => s.baseline <= 0.4).every(s => Math.abs(s.lag) < 0.0001), 'preserves the release from the finger');
-      assert.ok(steps.some(s => s.baseline < 0.6 && s.lag > 0.01) && maxLag > 0.038 && maxLag < 0.041, 'pull develops by mid-travel');
-      const slowest = Math.min(...steps.filter(s => s.baseline > 0.5 && s.baseline < 0.7).map(s => s.step));
-      const pickup = Math.max(...steps.filter(s => s.baseline >= 0.7 && s.baseline < 0.84).map(s => s.step));
-      assert.ok(pickup > slowest * 1.03 && steps.at(-1).step < pickup / 10, 'gradual pickup before a soft stop');
-      checks.push(`${label}: ${duration} ms, maximum shift from base curve ${(maxLag * 100).toFixed(2)}% of remaining travel`);
-      return { duration, remaining };
     }
     const profileName = process.argv.find(arg => arg.startsWith('--profile='))?.split('=')[1];
     if (profileName) {
@@ -208,7 +173,25 @@ async function main() {
       return;
     }
     await waitFor(`Boolean(document.querySelector('#calendar-native-root'))`);
-    checks.push(comparisonMode ? 'version two is the default on a fresh install' : 'release always mounts version two');
+    checks.push(comparisonMode ? 'version two is the default on a fresh install' : 'release mounts the scroll snap week pager');
+    if (!comparisonMode) {
+      const initial = await shownWeek();
+      const centered = week => waitFor(`(() => {
+        const root = document.querySelector('#calendar-native-root');
+        const page = root.querySelector('.week-panel-content[data-week="' + ${week} + '"]');
+        return page && Math.abs(page.getBoundingClientRect().left - root.getBoundingClientRect().left) < 1
+          && Number(root.dataset.currentWeek) === ${week};
+      })()`);
+      await chooseWeek(3);
+      await evaluate("document.querySelector('[aria-label=下一周]').click()");
+      await centered(4);
+      await evaluate("document.querySelector('[aria-label=上一周]').click()");
+      await centered(3);
+      if (initial === 3) await chooseWeek(4);
+      await evaluate("document.querySelector('.back-current').click()");
+      await centered(initial);
+      checks.push('arrows, week picker and return to current week center the corresponding week');
+    }
     const settleTimings = {};
     for (const version of comparisonMode ? [1, 2, 3] : [2]) {
       await chooseVersion(version);
@@ -228,11 +211,12 @@ async function main() {
       if (version !== 1) await evaluate(`(() => {
         const root = document.querySelector('.calendar-native');
         const frame = root.querySelector('.week-track, .uni-swiper-slide-frame');
+        const pager = root.querySelector('.week-pager');
         const width = root.getBoundingClientRect().width;
         root.addEventListener('touchend', () => {
           const start = performance.now(); window.measuredSettleMs = null;
           function sample() {
-            const offset = new DOMMatrixReadOnly(getComputedStyle(frame).transform).m41;
+            const offset = pager ? pager.querySelector('.week-page').getBoundingClientRect().left - pager.getBoundingClientRect().left : new DOMMatrixReadOnly(getComputedStyle(frame).transform).m41;
             if (Math.abs(offset + 3 * width) < 0.1) window.measuredSettleMs = performance.now() - start;
             else if (performance.now() - start < 1000) requestAnimationFrame(sample);
           }
@@ -241,15 +225,35 @@ async function main() {
       })()`);
       await swipe(310, 80); await sleep(450);
       if (version !== 1) {
+        await waitFor('Number.isFinite(window.measuredSettleMs)');
         settleTimings[version] = await evaluate('window.measuredSettleMs');
         assert.ok(Number.isFinite(settleTimings[version]) && settleTimings[version] > 0, `v${version} release animation reached its destination`);
       }
       if (await shownWeek() !== 4) console.log(await evaluate(`({week:document.querySelector('.week-select').textContent, root:document.querySelector('#calendar-swipe-root')?.outerHTML.slice(0,1200), hit:document.elementFromPoint(280, ${y})?.outerHTML.slice(0,250)})`), errors);
       assert.equal(await shownWeek(), 4, `v${version} forward`);
-      if (!comparisonMode) await sampleNextWeekPull();
       await swipe(80, 310); await sleep(450);
       assert.equal(await shownWeek(), 3, `v${version} backward`);
-      if (!comparisonMode) await checkWeekPull('reverse flick');
+      if (!comparisonMode) {
+        // A short, slow drag used to coast toward the adjacent week and then
+        // animate back. Check the visible card plane throughout release.
+        await touch('touchStart', 270);
+        for (let x = 260; x >= 190; x -= 10) { await touch('touchMove', x); await sleep(55); }
+        const cardLeft = `document.querySelector('.week-content[data-week="3"] .day-heading').getBoundingClientRect().left`;
+        const held = await evaluate(cardLeft);
+        await touch('touchEnd');
+        const trace = await evaluate(`new Promise(resolve => {
+          const samples = [], start = performance.now();
+          function sample() {
+            samples.push(${cardLeft});
+            if (performance.now() - start < 550) requestAnimationFrame(sample);
+            else resolve(samples);
+          }
+          sample();
+        })`);
+        assert.ok(Math.min(...trace) >= held - 12, 'short release never coasts away toward the adjacent week');
+        assert.ok(trace.at(-1) - held > 55, 'short release visibly returns to its original week');
+        assert.equal(await shownWeek(), 3, 'short slow release retains the week');
+      }
       await swipe(280, 270, 4, 30); await sleep(350);
       assert.equal(await shownWeek(), 3, `v${version} small return`);
       if (version === 1) {
@@ -257,12 +261,31 @@ async function main() {
         assert.ok(Math.abs(x + 390) < 1, 'v1 small return centered');
       }
       // A second finger-down arrives during the preceding release animation.
+      if (!comparisonMode) {
+        await evaluate(`window.originAtPress = null;
+          document.querySelector('.week-pager').addEventListener('pointerdown', event => {
+            window.originAtPress = event.currentTarget.scrollLeft;
+          }, { once: true })`);
+      }
       await swipe(290, 180, 4, 10); await sleep(45);
       await touch('touchStart', 280);
+      if (!comparisonMode) {
+        assert.ok(await evaluate(`Math.abs(document.querySelector('.week-pager').scrollLeft - window.originAtPress) < 1`),
+          'an interrupted release keeps the scroll origin fixed for the next drag');
+      }
       const before = await evaluate(`Array.from(document.querySelectorAll('.calendar-native .day-heading,.calendar-carousel .day-heading')).map(e => e.getBoundingClientRect().left)`);
-      await touch('touchMove', 230); await sleep(20);
-      const after = await evaluate(`Array.from(document.querySelectorAll('.calendar-native .day-heading,.calendar-carousel .day-heading')).map(e => e.getBoundingClientRect().left)`);
-      assert.ok(after.some((x, i) => Math.abs(x - before[i]) > 10), `v${version} second gesture moves while settling`);
+      await touch('touchMove', 230);
+      const resumed = await evaluate(`new Promise(resolve => {
+        const start = performance.now(), before = ${JSON.stringify(before)};
+        function sample() {
+          const days = [...document.querySelectorAll('.calendar-native .day-heading,.calendar-carousel .day-heading')];
+          if (days.some((day, i) => Math.abs(day.getBoundingClientRect().left - before[i]) > 10)) resolve(true);
+          else if (performance.now() - start >= 100) resolve(false);
+          else requestAnimationFrame(sample);
+        }
+        sample();
+      })`);
+      assert.ok(resumed, `v${version} second gesture moves before the user releases it`);
       await touch('touchEnd'); await sleep(500);
       for (let i = 0; i < 4; i++) { await swipe(290, 90, 4, 8); await sleep(100); }
       await sleep(600);
@@ -286,7 +309,7 @@ async function main() {
           })()`);
           assert.equal(heading.month, heading.expectedMonth, `v${version} release ${i + 1} month matches week across month boundaries`);
           assert.ok(heading.range.startsWith(heading.start), `v${version} release ${i + 1} date range matches week`);
-          assert.ok(heading.prepared.includes(expected + 2), `v${version} release ${i + 1} prepares two weeks ahead without waiting for settle`);
+          assert.ok(heading.prepared.includes(expected + (comparisonMode ? 2 : 1)), `v${version} release ${i + 1} prepares the next swipe before settling`);
         }
         await sleep(450);
         assert.equal(await shownWeek(), 11, `v${version} repeated interruptions retain the last target`);
@@ -295,6 +318,15 @@ async function main() {
           assert.equal(await shownWeek(), 10 - i, `v${version} reverse release ${i + 1} promptly publishes its week`);
         }
         await sleep(350);
+        if (!comparisonMode) {
+          await waitFor(`document.querySelector('.calendar-native').dataset.motionPhase === 'idle'`);
+          const visibleWeek = await evaluate(`(() => {
+            const pager = document.querySelector('.week-pager');
+            return Math.round(pager.scrollLeft / pager.getBoundingClientRect().width) + 1;
+          })()`);
+          assert.equal(visibleWeek, 3, 'reverse flings settle on the requested page');
+          assert.equal(await shownWeek(), visibleWeek, 'header and visible week agree after reversal');
+        }
         await chooseWeek(3);
         // Slow deliberate drag: the compositor owns release. Far-page preparation
         // may advance, but neither of the two visible weeks may be rebuilt.
@@ -314,25 +346,20 @@ async function main() {
           });
           window.slowObserver.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
         })()`);
-        if (!comparisonMode) await sampleNextWeekPull();
         await touch('touchEnd'); await sleep(55);
         assert.equal(await shownWeek(), 4, `v${version} slow release also updates headings without waiting for the endpoint`);
-        assert.match(await evaluate(`(()=>{const e=document.querySelector('.week-track');return e.getAnimations().find(a=>a.effect.getKeyframes().some(f=>f.transform))?.effect.getTiming().easing || e.style.transition})()`), /cubic-bezier/, `v${version} uses compositor settling`);
+        if (comparisonMode) assert.match(await evaluate(`(()=>{const e=document.querySelector('.week-track');return e.getAnimations().find(a=>a.effect.getKeyframes().some(f=>f.transform))?.effect.getTiming().easing || e.style.transition})()`), /cubic-bezier/, `v${version} uses compositor settling`);
         await sleep(350);
         const release = await evaluate(`window.slowObserver.disconnect(); ({ ...window.slowRelease, visibleRetained: window.visibleReleasePanels.every(panel => panel.isConnected) })`);
-        if (!comparisonMode) {
-          const { duration, remaining } = await checkWeekPull('held forward release');
-          assert.equal(duration, Math.round(240 * Math.sqrt(remaining / 390)), 'held release keeps its distance-based duration');
-        }
-        assert.ok(release.styleWrites <= 3, `v${version} does not write the transform every release frame`);
+        if (comparisonMode) assert.ok(release.styleWrites <= 3, `v${version} does not write the transform every release frame`);
         assert.equal(release.visibleChanges, 0, `v${version} preserves visible course DOM while preparing distant weeks`);
         assert.ok(release.visibleRetained, `v${version} does not replace either visible week during compositor settling`);
         assert.equal(await shownWeek(), 4, `v${version} slow deliberate drag arrives at next week`);
         await touch('touchStart', 90); await touch('touchMove', 95); await sleep(120); await touch('touchEnd'); await sleep(350);
         assert.equal(await shownWeek(), 4, `v${version} tiny slow return stays on the same week`);
-        const centered = await evaluate(`new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.week-track')).transform).m41`);
+        const centered = await evaluate(`document.querySelector('.week-pager') ? -document.querySelector('.week-pager').scrollLeft : new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.week-track, .uni-swiper-slide-frame')).transform).m41`);
         assert.ok(Math.abs(centered + 3 * 390) < 1, `v${version} tiny return completely centers the track`);
-        checks.push(`v${version}: 8 forward and 8 reverse uniform rapid releases, per-release week/month/date-range updates and preload progress, compositor settling preserves visible course DOM, tiny slow return`);
+        checks.push(`v${version}: 8 forward and 8 reverse uniform rapid releases, per-release week/month/date-range updates and preload progress, settling preserves visible course DOM, tiny slow return`);
       }
       // Returning to an already visited week must not reveal an old scroll offset.
       await chooseWeek(3);
@@ -346,7 +373,7 @@ async function main() {
       assert.ok(incomingScroll.length > 0 && incomingScroll.every(top => top < 1), `v${version} previous week prepared at top`);
       await touch('touchEnd'); await sleep(450);
       const screenshot = await send('Page.captureScreenshot', { format: 'png' });
-      fs.writeFileSync(path.join(out, comparisonMode ? `version-${version}.png` : 'release-v2.png'), Buffer.from(screenshot.data, 'base64'));
+      fs.writeFileSync(path.join(out, comparisonMode ? `version-${version}.png` : 'release-swiper.png'), Buffer.from(screenshot.data, 'base64'));
       await chooseWeek(1);
       await swipe(100, 280); await sleep(400);
       assert.equal(await shownWeek(), 1, `v${version} first week boundary`);

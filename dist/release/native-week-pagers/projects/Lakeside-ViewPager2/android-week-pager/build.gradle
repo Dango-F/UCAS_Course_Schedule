@@ -1,0 +1,12 @@
+plugins { id 'com.android.library' version '8.2.2' }
+android {
+    namespace 'cn.lakeside.weekpager'
+    compileSdk 34
+    buildToolsVersion '35.0.0'
+    defaultConfig { minSdk 23 }
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    implementation 'androidx.recyclerview:recyclerview:1.2.1'
+implementation 'androidx.viewpager2:viewpager2:1.0.0' }

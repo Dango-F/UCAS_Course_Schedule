@@ -2,29 +2,18 @@
   <view class="import-page" :class="{ embedded }">
     <view class="import-header">
       <button class="back-button" role="button" tabindex="0" aria-label="返回上一页" @click="goBack" @keydown.enter.prevent="goBack" @keydown.space.prevent="goBack"><AppIcon name="left" /></button>
-      <text>{{ stage === 'preview' ? '核对并保存' : '从国科大教务导入' }}</text>
+      <text :class="{ 'import-title': stage === 'intro' }">{{ stage === 'preview' ? '核对并保存' : '从国科大教务导入' }}</text>
       <view class="header-spacer" />
     </view>
 
     <view class="import-scroll-region" :style="{ visibility: browserOpen ? 'hidden' : 'visible', opacity: browserOpen ? 0 : 1, pointerEvents: browserOpen ? 'none' : 'auto' }">
     <NativeScrollArea class="import-scroll">
       <view v-if="stage === 'intro'" class="import-content intro-content">
-        <view class="import-art"><AppIcon name="lake" :size="52" color="#527DA8" /><view class="art-divider" /><text>UCAS · LAKESIDE</text></view>
-        <text class="import-title">新学期，从这里开始</text>
-        <text class="import-subtitle">在学校网页完成登录，课表只保存到你的手机。</text>
-
-        <view class="steps">
-          <view v-for="(step, index) in steps" :key="step.title" class="step">
-            <view class="step-number number">{{ index + 1 }}</view>
-            <view><text class="step-title">{{ step.title }}</text><text class="step-description">{{ step.description }}</text></view>
-          </view>
-        </view>
-
-        <view class="privacy-note"><AppIcon name="shield" :size="20" color="#6E9684" /><text>密码、Cookie 和完整教务网页不会保存，也不会发送到服务器。</text></view>
-        <view class="status-note"><AppIcon name="info" :size="18" /><text>{{ platformNote }}</text></view>
+        <text v-if="isApp" class="intro-instructions">登录教务后，打开「选修课程」或「个人课表」，点击「读取当前课表」。</text>
+        <text v-else class="intro-instructions status-note">网页预览不接入学校登录，请在 Android 应用内导入。</text>
         <!-- #ifdef APP-PLUS -->
         <view class="display-mode-card">
-          <view><text class="display-mode-title">学校网页显示</text><text class="display-mode-copy">默认手机模式；个人课表入口不便操作时，再切换电脑模式。</text></view>
+          <text class="display-mode-title">学校网页显示</text>
           <view class="display-mode-options" role="group" aria-label="学校网页显示">
             <button class="display-mode-option" :class="{ active: displayMode === 'mobile' }" :aria-pressed="displayMode === 'mobile'" @click="displayMode = 'mobile'">
               <AppIcon name="phone" :size="18" color="#426b8e" /><text>手机模式</text>
@@ -39,7 +28,7 @@
         <!-- #endif -->
         <button v-if="isApp" class="primary-button" @click="startLogin">打开学校登录页<AppIcon name="arrow" color="white" :size="18" /></button>
         <button v-else class="primary-button" @click="goBack">返回课表预览<AppIcon name="arrow" color="white" :size="18" /></button>
-        <text class="import-footer">个人开发 · 非国科大官方应用</text>
+        <view v-if="isApp" class="privacy-note"><AppIcon name="shield" :size="15" color="#6E9684" /><text>课表仅保存在本机，不保存登录信息。</text></view>
       </view>
 
       <view v-else class="import-content preview-content">
@@ -72,7 +61,7 @@
 
         <view class="save-note"><AppIcon name="shield" :size="18" color="#6E9684" /><text>确认保存后，课程会以本地 JSON 数据保存；登录会话不会保存。</text></view>
         <button class="primary-button" @click="savePreview">确认并保存到手机<AppIcon name="check" :size="18" color="white" /></button>
-        <button class="retry-button" @click="backToIntro">放弃本次结果，重新读取</button>
+        <button class="primary-button retry-button" @click="backToIntro">放弃本次结果，重新读取<AppIcon name="close" :size="18" color="white" /></button>
       </view>
     </NativeScrollArea>
     </view>
@@ -146,15 +135,6 @@ isApp.value = true
 /* #endif */
 
 const browserWebviewStyles = { top: '60px', bottom: '92px', left: '0px', right: '0px', opacity: 1, scalable: false, softinputMode: 'adjustResize' }
-const platformNote = isApp.value
-  ? '请在 App 内完成 SEP 登录，并从选课系统打开“选修课程”或“个人课表”。读取前可以先核对登录状态。'
-  : '网页预览不接入学校登录。真实导入需要在 HBuilderX 运行到 Android 手机后验证。'
-const steps = [
-  { title: '登录学校教务', description: '在内置学校网页完成 SEP 登录和必要验证，进入选课系统。' },
-  { title: '读取课程信息', description: '从选修课程表读取课程代码、主讲教师、学位课和考试方式。' },
-  { title: '读取上课安排', description: '从个人课表和课程详情读取地点、星期、节次和周次。' },
-  { title: '核对后保存到手机', description: '确认结果与学期起始周；断网和重启后仍可查看。' },
-]
 const courseCount = computed(() => importResult.value?.courses.length || 0)
 const meetingCount = computed(() => importResult.value?.courses.reduce((total, course) => total + course.meetings.length, 0) || 0)
 const importedMaxWeek = computed(() => {
@@ -415,8 +395,9 @@ function savePreview(): void {
       campus: campus.value,
     })
     if (!store.replaceSchedule(schedule)) { saveError.value = '无法写入手机本地存储。请检查设备存储空间后重试。'; return }
-    uni.showToast({ title: '课表已保存', icon: 'success' })
-    setTimeout(() => { webviewManager?.release(); webviewManager?.restoreUserAgent(); uni.reLaunch({ url: '/pages/index/index' }) }, 350)
+    webviewManager?.release()
+    webviewManager?.restoreUserAgent()
+    uni.reLaunch({ url: '/pages/index/index' })
   } catch (error) { saveError.value = error instanceof Error ? error.message : '学期设置有误，请检查后重试。' }
 }
 function backToIntro(): void { importResult.value = null; saveError.value = ''; stage.value = 'intro' }
@@ -444,28 +425,17 @@ onUnmounted(() => {
 .import-scroll-region { flex:1; min-height:0; position:relative; overflow:hidden; }
 .import-scroll { position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%; }
 .import-content { padding:30px 28px calc(32px + env(safe-area-inset-bottom)); min-height:100%; }
-.intro-content { display:flex; flex-direction:column; padding-top:2px; }
-.import-art { width:100%; height:auto; margin:0 auto 10px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; }
-.art-divider { height:1px; width:36px; background:#d0deeb; }
-.import-art text { font-size:7px; letter-spacing:1.2px; color:#89a0b5; }
-.import-title { display:block; font-size:24px; font-weight:650; text-align:center; }
-.import-subtitle { display:block; margin-top:8px; color:#8b9aaa; font-size:12px; line-height:1.7; text-align:center; }
-.steps { margin:22px 0 16px; }
-.step { display:flex; gap:12px; margin-bottom:16px; }
-.step-number { width:28px; height:28px; border:1px solid #dfe8f1; border-radius:9px; color:#527DA8; font-size:12px; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:#fff; }
-.step-title { font-size:14px; font-weight:600; line-height:28px; }
-.step-description { display:block; color:#8899aa; font-size:11px; line-height:1.7; margin-top:2px; }
-.privacy-note,.status-note,.partial-note,.save-note { display:flex; gap:10px; align-items:flex-start; padding:12px; border-radius:12px; font-size:11px; line-height:1.7; margin-bottom:10px; }
-.privacy-note { background:#eaf2ee; color:#6b8c7d; }
-.status-note { border:1px solid #e2e9f1; color:#8999aa; margin-bottom:16px; }
-.privacy-note .app-icon,.status-note .app-icon,.partial-note .app-icon,.save-note .app-icon { margin-top:2px; }
-.display-mode-card { margin:0 0 14px; }
+.intro-content { display:flex; flex-direction:column; gap:18px; width:100%; max-width:480px; margin:0 auto; padding:14px 20px calc(16px + env(safe-area-inset-bottom)); }
+.intro-instructions { color:#536b85; font-size:14px; line-height:1.65; }
+.privacy-note { display:flex; align-items:center; justify-content:center; gap:6px; color:#60748a; font-size:11px; line-height:1.55; }
+.partial-note,.save-note { display:flex; gap:10px; align-items:flex-start; padding:12px; border-radius:12px; font-size:11px; line-height:1.7; margin-bottom:10px; }
+.partial-note .app-icon,.save-note .app-icon { margin-top:2px; }
 .display-mode-title { display:block; color:#344b64; font-size:13px; font-weight:650; }
-.display-mode-copy { display:block; margin-top:4px; color:#60748a; font-size:11px; line-height:1.6; }
-.display-mode-options { margin-top:8px; border-top:1px solid #e2eaf2; }
-.display-mode-option { width:100%; min-height:44px; display:flex; align-items:center; gap:10px; padding:0 2px; border-bottom:1px solid #e2eaf2; color:#315d89; font-size:12px; text-align:left; }
+.display-mode-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:8px; border-block:1px solid #e2eaf2; }
+.display-mode-option { width:100%; min-height:44px; display:flex; align-items:center; gap:6px; padding:4px 8px; color:#315d89; font-size:12px; text-align:left; }
+.display-mode-option + .display-mode-option { border-left:1px solid #e2eaf2; }
+.display-mode-option.active { background:#eaf1f8; }
 .display-mode-option text { flex:1; }
-.import-footer { display:block; text-align:center; font-size:10px; color:#a0adbb; margin-top:14px; }
 .review-mark { display:flex; align-items:center; gap:13px; margin:4px 0 15px; }
 .review-icon { width:44px; height:44px; display:flex; justify-content:center; align-items:center; border-radius:15px; background:#e7eff7; }
 .review-eyebrow { display:block; color:#527DA8; font-size:10px; letter-spacing:.8px; }
@@ -498,7 +468,8 @@ onUnmounted(() => {
 .field-input { width:100%; min-width:0; height:46px; font-size:14px; text-align:right; }
 .save-error { display:block; color:#b35f50; font-size:11px; line-height:1.7; margin-top:14px; }
 .save-note { margin:25px 0 14px; background:#eaf2ee; color:#6b8c7d; }
-.retry-button { width:100%; min-height:44px; margin-top:7px; color:#718096; font-size:12px; }
+.preview-content .primary-button { width:100%; }
+.primary-button.retry-button { margin-top:8px; background:#b4464e; }
 .native-browser-bar { position:fixed; z-index:2; left:0; right:0; bottom:0; min-height:calc(92px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:6px; padding:10px 16px calc(10px + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #e2eaf2; }
 .browser-message { display:flex; align-items:center; gap:8px; min-height:21px; color:#60748a; font-size:10px; line-height:1.5; }
 .browser-status-dot { width:6px; height:6px; border-radius:50%; background:#9db4c8; flex-shrink:0; }

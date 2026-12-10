@@ -1,6 +1,6 @@
 <template>
   <view class="today-page">
-    <NativeScrollArea class="today-scroll" hide-scrollbar>
+    <NativeScrollArea class="today-scroll" hide-scrollbar :reset-when-hidden="!active">
       <view class="today-content">
       <view class="today-date-row">
         <view class="today-week"><AppIcon name="calendar" :size="17" color="#426b8e" /><text>{{ weekLabel }}</text></view>
@@ -13,7 +13,7 @@
       <view v-if="heroTile" class="overview-card" role="button" @click="$emit('course', heroTile)">
         <view class="overview-topline">
           <view class="overview-label"><view class="overview-dot" :class="{ live: currentTile }"/><text>{{ heroLabel }}</text></view>
-          <view class="overview-time"><AppIcon name="clock" :size="15" color="#527DA8"/><text class="number">{{ dateHint(heroTile.actualDate) }}{{ timeOf(heroTile.start) }} – {{ endTime(heroTile.end) }}</text></view>
+          <view class="overview-time"><AppIcon name="clock" :size="15" color="#527DA8"/><text class="number">{{ dateHint(heroTile.actualDate) }}{{ timeOf(heroTile) }} – {{ endTime(heroTile) }}</text></view>
         </view>
         <text class="overview-course">{{ tileTitle(heroTile) }}</text>
         <view class="overview-info">
@@ -27,7 +27,7 @@
             <text class="next-preview-label">下一节课</text>
             <text class="next-preview-name">{{ tileTitle(upcomingTile) }}</text>
           </view>
-          <text class="next-preview-time number">{{ dateHint(upcomingTile.actualDate) }}{{ timeOf(upcomingTile.start) }}</text>
+          <text class="next-preview-time number">{{ dateHint(upcomingTile.actualDate) }}{{ timeOf(upcomingTile) }}</text>
         </view>
       </view>
       <view v-else class="overview-card overview-empty">
@@ -45,11 +45,11 @@
           <view class="course-stripe" :class="tile.course.color"/>
           <view class="course-copy">
             <text class="course-name">{{ tileTitle(tile) }}</text>
-            <text class="course-meta number">{{ timeOf(tile.start) }} – {{ endTime(tile.end) }} · {{ tile.meeting.location || '地点待确认' }}</text>
+            <text class="course-meta number">{{ timeOf(tile) }} – {{ endTime(tile) }} · {{ tile.meeting.location || '地点待确认' }}</text>
           </view>
           <view class="course-trailing">
             <text v-if="isCurrent(tile)" class="ongoing-label">进行中</text>
-            <text v-else class="section-length">{{ tile.end - tile.start + 1 }} 节</text>
+            <text v-else-if="!tile.meeting.time" class="section-length">{{ tile.end - tile.start + 1 }} 节</text>
             <AppIcon name="right" :size="14" color="#738da5" />
           </view>
         </button>
@@ -65,9 +65,9 @@
           <view class="course-stripe" :class="tile.course.color"/>
           <view class="course-copy">
             <text class="course-name">{{ tileTitle(tile) }}</text>
-            <text class="course-meta number">{{ timeOf(tile.start) }} – {{ endTime(tile.end) }} · {{ tile.meeting.location || '地点待确认' }}</text>
+            <text class="course-meta number">{{ timeOf(tile) }} – {{ endTime(tile) }} · {{ tile.meeting.location || '地点待确认' }}</text>
           </view>
-          <view class="course-trailing"><text class="section-length">{{ tile.end - tile.start + 1 }} 节</text><AppIcon name="right" :size="14" color="#738da5" /></view>
+          <view class="course-trailing"><text v-if="!tile.meeting.time" class="section-length">{{ tile.end - tile.start + 1 }} 节</text><AppIcon name="right" :size="14" color="#738da5" /></view>
         </button>
       </view>
       </view>
@@ -80,10 +80,10 @@ import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import NativeScrollArea from './NativeScrollArea.vue'
 import { useScheduleStore } from '../stores/schedule'
-import { tileTitle, chinaDate, teachingWeek } from '../domain/schedule'
-import { currentTileOnDate, nextUpcomingTile, tilesForDate, tileHasEnded, type DatedTile } from '../domain/today'
+import { tileTitle, tileTime, compareTileTime, chinaDate, teachingWeek, type Tile } from '../domain/schedule'
+import { tileStartTimestamp, tileEndTimestamp, tilesForDate, tileHasEnded, type DatedTile } from '../domain/today'
 
-const props = defineProps<{ dateIso: string; now: Date }>()
+const props = defineProps<{ active: boolean; dateIso: string; now: Date }>()
 defineEmits<{ course: [tile: DatedTile] }>()
 
 const store = useScheduleStore()
@@ -92,12 +92,15 @@ const isSelectedToday = computed(() => props.dateIso === actualToday.value)
 const dayTiles = computed(() => tilesForDate(store.schedule, props.dateIso))
 const tomorrowIso = computed(() => chinaDate(new Date(Date.parse(`${props.dateIso}T12:00:00+08:00`) + 86400000)))
 const tomorrowTiles = computed(() => tilesForDate(store.schedule, tomorrowIso.value))
-const currentTile = computed(() => isSelectedToday.value ? currentTileOnDate(store.schedule, props.dateIso, props.now) : null)
-const upcomingTile = computed(() => {
-  if (!isSelectedToday.value) return null
-  const next = nextUpcomingTile(store.schedule, props.now)
-  return next?.actualDate === props.dateIso ? next : null
-})
+const currentTile = computed(() => isSelectedToday.value ? dayTiles.value.find(tile => {
+  const start = tileStartTimestamp(store.schedule, tile, props.dateIso)
+  const end = tileEndTimestamp(store.schedule, tile, props.dateIso)
+  return start !== null && end !== null && start <= props.now.getTime() && props.now.getTime() < end
+}) ?? null : null)
+const upcomingTile = computed(() => isSelectedToday.value ? dayTiles.value.find(tile => {
+  const start = tileStartTimestamp(store.schedule, tile, props.dateIso)
+  return start !== null && start > props.now.getTime()
+}) ?? null : null)
 const heroTile = computed<DatedTile | null>(() => currentTile.value ?? (isSelectedToday.value ? upcomingTile.value : dayTiles.value[0] ?? null))
 const heroLabel = computed(() => currentTile.value ? '正在上课' : isSelectedToday.value ? '下一节课' : '当天安排')
 
@@ -105,7 +108,7 @@ function hasEnded(tile: DatedTile): boolean { return tileHasEnded(store.schedule
 function isCurrent(tile: DatedTile): boolean { return currentTile.value?.id === tile.id }
 const todayRows = computed(() => [...dayTiles.value].sort((a, b) => {
   const completedDifference = Number(hasEnded(b)) - Number(hasEnded(a))
-  return completedDifference || a.start - b.start
+  return completedDifference || compareTileTime(store.schedule.periods, a, b)
 }))
 
 const selectedWeek = computed(() => teachingWeek(store.schedule.semester.monday, new Date(`${props.dateIso}T12:00:00+08:00`)))
@@ -120,15 +123,15 @@ const dateLabel = computed(() => {
 })
 const monthEnglish = computed(() => ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'][Number(props.dateIso.slice(5, 7)) - 1] || '')
 
-function timeOf(section: number): string { return store.schedule.periods.find(period => period.section === section)?.start || '待确认' }
-function endTime(section: number): string { return store.schedule.periods.find(period => period.section === section)?.end || '待确认' }
+function timeOf(tile: Tile): string { return tileTime(store.schedule.periods, tile).start || '待确认' }
+function endTime(tile: Tile): string { return tileTime(store.schedule.periods, tile).end || '待确认' }
 function shortDate(date: string): string { return `${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日` }
 function dateHint(date: string): string { return date === props.dateIso ? '' : `${shortDate(date)} · ` }
 
 </script>
 
 <style scoped lang="scss">
-.today-page { flex:1; min-height:0; height:0; display:flex; background:#f6f8fc; overflow:hidden; }
+.today-page { position:absolute; inset:0; min-height:0; display:flex; background:#f6f8fc; overflow:hidden; }
 .today-scroll { flex:1; min-height:0; height:100%; }
 /* Keep the scroll viewport full-height, as on the timetable: content passes
    behind the shared floating capsule; only the content owns the end spacing. */

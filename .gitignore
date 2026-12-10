@@ -5,7 +5,15 @@ node_modules/
 .pnpm-store/
 
 # Build output (keep assets referenced by src/manifest.json)
-/dist/
+/dist/*
+!/dist/release/
+/dist/release/*
+!/dist/release/native-week-pagers/
+/dist/release/native-week-pagers/*
+!/dist/release/native-week-pagers/projects/
+/dist/release/native-week-pagers/projects/*
+!/dist/release/native-week-pagers/projects/Lakeside-ViewPager2/
+!/dist/release/native-week-pagers/projects/Lakeside-HorizontalPager/
 /unpackage/*
 !/unpackage/res/
 /unpackage/res/*

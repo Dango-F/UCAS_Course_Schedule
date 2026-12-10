@@ -13,6 +13,7 @@
         <text v-for="(line, i) in highlights" :key="i">{{ line }}</text>
       </view>
       <button class="primary-button" @click="download">前往 GitHub 下载<AppIcon name="arrow" :size="17" color="#ffffff" /></button>
+      <text class="release-proxy-hint">下载较慢时，可使用代理。</text>
       <view class="release-actions">
         <button @click="emit('dismiss', false)">明天提醒</button>
         <button @click="emit('dismiss', true)">跳过此版本</button>
@@ -50,6 +51,7 @@ function download() {
 .release-notes { display:grid; gap:4px; padding:9px 16px; margin-bottom:10px; border-radius:12px; background:#f6f8fc; }
 .release-notes text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; color:#435970; font-size:13px; line-height:1.5; }
 .release .primary-button { width:100%; }
+.release-proxy-hint { display:block; margin-top:5px; color:#687a8d; font-size:11px; line-height:1.45; text-align:center; }
 .release-actions { display:flex; gap:6px; margin-top:2px; }
 .release-actions button { display:flex; align-items:center; justify-content:center; flex:1; min-height:44px; border-radius:12px; color:#536d86; font-size:13px; }
 </style>

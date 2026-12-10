@@ -1,4 +1,4 @@
-import type { Course, CourseColor, Meeting, Schedule } from './schedule'
+import { clockMinutes, numberRanges, validMeetingTime, type Course, type CourseColor, type Meeting, type Schedule } from './schedule'
 
 export const courseColors: ReadonlyArray<{ value: CourseColor; label: string }> = [
   { value: 'blue', label: '湖蓝' }, { value: 'teal', label: '青绿' },
@@ -36,7 +36,7 @@ export function createCourseDraft(schedule: Schedule, target: CourseEditTarget, 
   const meetings = scope === 'course' ? schedule.meetings.filter(item => item.courseId === course.id) : [meeting]
   return {
     name: course.name, teacher: course.teacher, exam: course.exam ?? '', credits: course.credits === undefined ? '' : String(course.credits), color: course.color,
-    meetings: meetings.map(item => ({ ...item, sections: sortedUnique(item.sections), weeks: scope === 'week' ? [target.week] : sortedUnique(item.weeks) })),
+    meetings: meetings.map(item => ({ ...item, time: item.time && { ...item.time }, sections: sortedUnique(item.sections), weeks: scope === 'week' ? [target.week] : sortedUnique(item.weeks) })),
   }
 }
 
@@ -49,29 +49,45 @@ export function nextCourseMeetingId(meetings: ReadonlyArray<Pick<Meeting, 'id'>>
 
 function normalizeMeeting(draft: Meeting, schedule: Schedule, courseId: string, label: string, weeks = draft.weeks): Meeting {
   if (!Number.isInteger(draft.day) || draft.day < 1 || draft.day > 7) throw new Error(`${label}：请选择上课星期。`)
-  const validSections = new Set(schedule.periods.map(period => period.section))
-  if (!draft.sections.length || draft.sections.some(section => !validSections.has(section))) throw new Error(`${label}：请选择有效的上课节次。`)
+  if (draft.time) {
+    if (clockMinutes(draft.time.start) === undefined || clockMinutes(draft.time.end) === undefined) throw new Error(`${label}：请选择有效的起止时间。`)
+    if (!validMeetingTime(draft.time)) throw new Error(`${label}：结束时间必须晚于开始时间。`)
+  } else if (!draft.sections.length || draft.sections.some(section => !schedule.periods.some(period => period.section === section))) {
+    throw new Error(`${label}：请选择有效的上课节次。`)
+  }
   if (!weeks.length || weeks.some(week => !Number.isInteger(week) || week < 1 || week > schedule.semester.weeks)) throw new Error(`${label}：请选择学期内的教学周。`)
-  return { ...draft, courseId, weeks: sortedUnique(weeks), sections: sortedUnique(draft.sections), location: draft.location.trim(), teacher: draft.teacher?.trim() || undefined, note: draft.note?.trim() || undefined }
+  return { ...draft, time: draft.time && { ...draft.time }, courseId, weeks: sortedUnique(weeks), sections: draft.time ? [] : sortedUnique(draft.sections), location: draft.location.trim(), teacher: draft.teacher?.trim() || undefined, note: draft.note?.trim() || undefined }
 }
 
 function sameNumbers(before: number[], after: number[]) {
   return sortedUnique(before).join(',') === sortedUnique(after).join(',')
 }
 
-function checkCourseOverlaps(meetings: Meeting[], originals: Map<string, Meeting>) {
+function checkCourseOverlaps(meetings: Meeting[], originals: Map<string, Meeting>, schedule: Schedule) {
   // Allow already imported overlaps to remain when the user is only changing
   // course information. A new or moved slot must have a distinct time.
-  const unchanged = ({ id, day, weeks, sections }: Meeting) => {
+  const unchanged = ({ id, day, weeks, sections, time }: Meeting) => {
     const original = originals.get(id)
-    return original?.day === day && weeks.every(week => original.weeks.includes(week)) && sameNumbers(original.sections, sections)
+    return original?.day === day && weeks.every(week => original.weeks.includes(week)) &&
+      original.time?.start === time?.start && original.time?.end === time?.end && sameNumbers(original.sections, sections)
+  }
+  const ranges = (meeting: Meeting) => meeting.time ? [[clockMinutes(meeting.time.start), clockMinutes(meeting.time.end)]] :
+    numberRanges(meeting.sections).map(([start, end]) => [
+      clockMinutes(schedule.periods.find(period => period.section === start)?.start),
+      clockMinutes(schedule.periods.find(period => period.section === end)?.end),
+    ])
+  const overlaps = (a: Meeting, b: Meeting) => {
+    if (!a.time && !b.time) return a.sections.some(section => b.sections.includes(section))
+    return ranges(a).some(([start, end]) => ranges(b).some(([otherStart, otherEnd]) =>
+      start !== undefined && end !== undefined && otherStart !== undefined && otherEnd !== undefined &&
+      start < otherEnd && otherStart < end))
   }
   for (const [index, meeting] of meetings.entries()) {
     for (let other = 0; other < index; other++) {
       const earlier = meetings[other]
       if (meeting.day === earlier.day && meeting.weeks.some(week => earlier.weeks.includes(week)) &&
-          meeting.sections.some(section => earlier.sections.includes(section)) && !(unchanged(meeting) && unchanged(earlier))) {
-        throw new Error(`时段 ${other + 1} 和时段 ${index + 1} 有重复的上课时间，请调整周次、星期或节次。`)
+          overlaps(meeting, earlier) && !(unchanged(meeting) && unchanged(earlier))) {
+        throw new Error(`时段 ${other + 1} 和时段 ${index + 1} 有重复的上课时间，请调整周次、星期或时间。`)
       }
     }
   }
@@ -92,7 +108,7 @@ export function buildCourseEdit(schedule: Schedule, target: CourseEditTarget, sc
     }
     const replacement = remaining.length ? [{ ...meeting, weeks: remaining }, edited] : [edited]
     const meetings = schedule.meetings.flatMap(item => item === meeting ? replacement : [item])
-    checkCourseOverlaps(meetings.filter(item => item.courseId === course.id), originals)
+    checkCourseOverlaps(meetings.filter(item => item.courseId === course.id), originals, schedule)
     return { ...schedule, meetings }
   }
 
@@ -108,7 +124,7 @@ export function buildCourseEdit(schedule: Schedule, target: CourseEditTarget, sc
     usedIds.add(item.id)
     return normalizeMeeting(item, schedule, course.id, `时段 ${index + 1}`)
   })
-  checkCourseOverlaps(replacement, originals)
+  checkCourseOverlaps(replacement, originals, schedule)
   // Keep the global relative order of unrelated slots, which can share cells.
   const meetings = schedule.meetings.flatMap(item => item === meeting ? replacement : item.courseId === course.id ? [] : [item])
   const courses = schedule.courses.map(item => item === course ? { ...course, name, teacher: draft.teacher.trim(), exam: draft.exam.trim() || undefined, credits, color: draft.color, edited: true } : item)

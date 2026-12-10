@@ -1,6 +1,6 @@
 <template>
   <view class="app-shell" :class="{ 'reduced-motion': store.reducedMotion }" @keydown="onImportKeydown">
-    <LaunchScreen v-if="launchVisible" :ready="launchReady" :reduced-motion="store.reducedMotion" @finished="launchVisible = false" />
+    <LaunchScreen v-if="launchVisible" :ready="launchReady" :reduced-motion="store.reducedMotion" @reveal="launchRevealing = true" @finished="launchVisible = false" />
     <view class="desktop-caption"><AppIcon name="lake" :size="28" color="#527DA8" /><text>湖畔课表</text><text class="desktop-subtitle">让时间，清晰一点。</text></view>
     <view class="phone-canvas" :inert="canvasCovered || undefined" :aria-hidden="canvasCovered ? 'true' : undefined">
       <view class="timetable-pane" :class="{ 'inactive-pane': activeTab !== 0 }" :inert="activeTab !== 0 ? true : undefined" :aria-hidden="activeTab !== 0 ? 'true' : undefined">
@@ -20,24 +20,30 @@
           </view>
         </view>
 
-        <!-- Release: V2 only. Comparison versions are preserved in the release backup. -->
-        <CalendarNativeSwipeView :key="pagerEpoch" :week="store.week" :panels="nativePanels" :view-mode="calendarView"
+          <CalendarNativeSwipeView :key="pagerEpoch" :week="store.week" :schedule="store.schedule" :view-mode="calendarView"
           :reduced-motion="store.reducedMotion" :today-iso="todayISO" :focused-day-iso="focusedDayISO"
-          :grid-add-dismissal="gridAddDismissal" :visible="activeTab === 0 && homeVisible"
-          @week="store.setWeek($event)" @day="openDay" @group="openGroup" @grid-edit="openGridSlot"
-          @empty="handleEmptyAction" @demo="showDemoSchedule" />
+          :grid-add-dismissal="gridAddDismissal" :visible="activeTab === 0 && homeVisible" :prepare-detail-week="prepareDetailWeek"
+          @week="store.setWeek($event)" @day="openDay" @group="openGroup" @grid-edit="openGridSlot" @prepare-grid-add="prepareGridAdd"
+          @empty="handleEmptyAction" @demo="showDemoSchedule" @prepare-detail="prepareDetail" />
       </view>
-      <TodayDashboard v-if="activeTab === 1" :inert="importSection !== 'home' && importPhase !== 'leaving' ? true : undefined" :date-iso="dashboardDateISO" :now="now" @course="showTodayDetail" />
-      <SettingsDashboard ref="settingsDashboard" :active="activeTab === 2" :class="{ 'inactive-pane': activeTab !== 2 }" :aria-hidden="activeTab !== 2 ? 'true' : undefined"
+      <TodayDashboard v-if="launchReady || activeTab === 1" :active="activeTab === 1" :class="{ 'inactive-pane': activeTab !== 1 }"
+        :aria-hidden="activeTab !== 1 ? 'true' : undefined" :inert="activeTab !== 1 || (importSection !== 'home' && importPhase !== 'leaving') || undefined"
+        :date-iso="dashboardDateISO" :now="now" @course="showTodayDetail" />
+      <SettingsDashboard ref="settingsDashboard" :active="activeTab === 2" :can-prepare="homeVisible && launchReady && !launchVisible && !panel && importSection === 'home' && (activeTab === 0 || activeTab === 2)" :class="{ 'inactive-pane': activeTab !== 2 }" :aria-hidden="activeTab !== 2 ? 'true' : undefined"
         :inert="activeTab !== 2 || (importSection !== 'home' && importPhase !== 'leaving') ? true : undefined" :visible="homeVisible && activeTab === 2" @import="openImport" @detail-change="settingsPhase = $event" @update="showUpdate" />
       <GlassTestDashboard v-if="SHOW_DEVELOPER_TOOLS && activeTab === 3" :inert="importSection !== 'home' && importPhase !== 'leaving' ? true : undefined" />
       <!-- Same heading layout as the grid, measurable even in list/other tabs.
            Not a second visible timetable; excluded from focus/accessibility. -->
-      <view class="navigation-anchor-heading" aria-hidden="true" inert>
+      <view class="navigation-anchor-heading" :style="{ paddingBottom: getWeekPanel(store.schedule, displayWeek).gridLeading + 'px' }" aria-hidden="true" inert>
         <CalendarDayHeading :month="Number(days[0].iso.slice(5,7))" :days="days" :today-iso="todayISO" :focused-day-iso="focusedDayISO" />
       </view>
-      <LiquidGlassNavigation :week="store.week" :active-index="activeTab" :inert="navigationBlocked || undefined"
+      <PlainNavigation v-if="!appearance.glassEnabled" :reduced-motion="store.reducedMotion" :active-index="activeTab" :inert="navigationBlocked || undefined" :visible="activeTab !== 2 || settingsPhase !== 'open'" @select="selectNavigation" />
+      <LiquidGlassNavigation v-else-if="!nativeGlassRequested" :active-index="activeTab" :inert="navigationBlocked || undefined"
         :visible="activeTab !== 2 || settingsPhase !== 'open'" :reduced-motion="store.reducedMotion" @select="selectNavigation" />
+      <NativeGlassNavigation v-if="nativeGlassRequested" :active-index="activeTab"
+        :launch-fade="launchVisible && launchRevealing" :returning="activeTab === 2 && settingsPhase === 'leaving'" :controls-open="homeVisible && activeTab === 2 && (settingsPhase === 'entering' || settingsPhase === 'open') && !panel && importSection === 'home'"
+        :visible="homeVisible && launchReady && (!launchVisible || launchRevealing) && !panel && importSection === 'home' && (activeTab !== 2 || settingsPhase === 'idle' || settingsPhase === 'leaving')"
+        :reduced-motion="store.reducedMotion" @select="selectNavigation" />
       <SettingsSlide v-if="importSection !== 'home'" name="import" :epoch="importEpoch" :phase="importPhase"
         class="import-route" :exit-duration="IMPORT_ROUTE_EXIT_DURATION" @running="importRoute.viewStarted" @settled="importRoute.transitionEnd">
         <ImportDashboard ref="importDashboard" embedded :host-instance="pageInstance" @close="closeImport" />
@@ -47,8 +53,9 @@
 
     <AppUpdateSheet v-if="presentedRelease" :open="panel === 'update'" :release="presentedRelease"
       :reduced-motion="store.reducedMotion" @dismiss="closeUpdate" />
-    <BottomSheet :open="panel === 'detail'" title="课程详情" :motion-duration="150" :reduced-motion="store.reducedMotion" compact-header @close="closePanel">
-      <CourseDetail v-if="selected" :tile="selected" :schedule="store.schedule" :week="selectedWeek" :demo="store.isDemo" :error="courseDeleteError"
+    <BottomSheet :open="panel === 'detail' || detailCoveredByEditor" :suspended="detailCoveredByEditor" :prepared="launchReady"
+      title="课程详情" panel-motion :reduced-motion="store.reducedMotion" compact-header @close="closePanel" @closed="courseDetail?.resetActions()">
+      <CourseDetail v-if="detailTile" ref="courseDetail" :tile="detailTile" :schedule="store.schedule" :week="selectedWeek" :demo="store.isDemo" :error="courseDeleteError"
         @edit="editSelected" @delete="deleteSelected" @weeks="openWeekPicker" />
     </BottomSheet>
 
@@ -65,10 +72,10 @@
       <view v-if="store.isDemo" class="sheet-note">示例学期从 {{ store.schedule.semester.monday }} 开始，正式导入时请核对起始日期。</view>
     </BottomSheet>
 
-    <BottomSheet :open="panel === 'conflicts'" title="这个时段有课程冲突" :reduced-motion="store.reducedMotion" @close="closePanel"><text class="section-description">所有课程都保留了，点击查看各自的上课安排。</text><button v-for="tile in conflictTiles" :key="tile.id" class="conflict-item" @click="showDetail(tile)"><view class="conflict-item-mark" :class="tile.course.color"/><view><text>{{ tile.course.name }}</text><text class="muted">{{ tile.start }}–{{ tile.end }} 节 · {{ tile.meeting.location }}</text></view><AppIcon name="right" :size="18"/></button></BottomSheet>
+    <BottomSheet :open="panel === 'conflicts'" title="这个时段有课程冲突" :reduced-motion="store.reducedMotion" @close="closePanel"><text class="section-description">所有课程都保留了，点击查看各自的上课安排。</text><button v-for="tile in conflictTiles" :key="tile.id" class="conflict-item" @click="showDetail(tile)"><view class="conflict-item-mark" :class="tile.course.color"/><view><text>{{ tile.course.name }}</text><text class="muted">{{ tile.meeting.time ? meetingTimeLabel(store.schedule.periods, [], tile.meeting.time) : tile.start + "–" + tile.end + " 节" }} · {{ tile.meeting.location }}</text></view><AppIcon name="right" :size="18"/></button></BottomSheet>
 
-    <BottomSheet :open="panel === 'grid-add'" :title="choosingCourse ? '选择补课课程' : '添加安排'" :motion-duration="150" :reduced-motion="store.reducedMotion"
-      @close="closePanel" @closed="pendingSlot = undefined">
+    <BottomSheet :open="panel === 'grid-add'" :prepared="gridAddPrepared" :title="choosingCourse ? '选择补课课程' : '添加安排'" panel-motion compact-header style="--sheet-bottom-gap: 10px" :reduced-motion="store.reducedMotion"
+      @close="closePanel" @closed="finishGridAdd">
       <view v-if="pendingSlot" class="grid-slot-summary">第 {{ pendingSlot.week }} 周 · {{ courseDays[pendingSlot.day - 1] }} · 第 {{ compactNumbers(gridSections(pendingSlot)) }} 节</view>
       <template v-if="choosingCourse">
         <button v-for="course in makeupCourses" :key="course.id" class="grid-kind-choice" @click="beginGridEdit(pendingSlot, 'makeup', course.id)">
@@ -89,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, getCurrentInstance, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { onBackPress, onHide, onReady, onShow } from '@dcloudio/uni-app'
 import LaunchScreen from '../../components/LaunchScreen.vue'
 import { claimLaunchScreen, closeNativeLaunchScreen } from '../../services/launch-screen'
@@ -101,7 +108,11 @@ import CourseDetail from '../../components/CourseDetail.vue'
 import CourseEditor from '../../components/CourseEditor.vue'
 import CalendarNativeSwipeView from '../../components/CalendarNativeSwipeView.vue'
 import CalendarDayHeading from '../../components/CalendarDayHeading.vue'
+import { useAppearanceStore } from '../../stores/appearance'
+import PlainNavigation from '../../components/PlainNavigation.vue'
 import LiquidGlassNavigation from '../../components/LiquidGlassNavigation.vue'
+import NativeGlassNavigation from '../../components/NativeGlassNavigation.vue'
+import { checkNativeGlass, nativeGlassAvailable, nativeGlassFailed } from '../../services/native-glass'
 import SettingsDashboard from '../../components/SettingsDashboard.vue'
 import TodayDashboard from '../../components/TodayDashboard.vue'
 import GlassTestDashboard from '../../components/GlassTestDashboard.vue'
@@ -109,14 +120,17 @@ import ImportDashboard from '../../components/ImportDashboard.vue'
 import { createSettingsRoute, IMPORT_ROUTE_EXIT_DURATION, type SlidePhase } from '../../components/settings-route'
 import SettingsSlide from '../../components/SettingsSlide.vue'
 import { SHOW_DEVELOPER_TOOLS } from '../../components/navigation-items'
-import type { WeekPanel } from '../../domain/calendar-view'
+import { daysForWeek, getWeekPanel } from '../../domain/calendar-view'
 import { useScheduleStore } from '../../stores/schedule'
-import { compactNumbers, meetingKindLabels, type MeetingKind, chinaDate, dateAt, hasTileConflict, layoutTiles, teachingWeek, tilesForWeek, type Schedule, type Tile } from '../../domain/schedule'
+import { compactNumbers, meetingKindLabels, meetingTimeLabel, type MeetingKind, chinaDate, hasTileConflict, type layoutTiles, teachingWeek, type Tile } from '../../domain/schedule'
 import type { DatedTile } from '../../domain/today'
 import { gridSections, prepareGridEdit, type GridEdit, type GridSlot } from '../../domain/grid-edit'
 import { courseDays, deleteCourseSchedule, type CourseDeleteScope, type CourseEditScope } from '../../domain/course-edit'
 import { validWidgetDate } from '../../domain/widget'
 import { pendingWidgetAction, refreshWidgetActions, takeWidgetAction } from '../../services/widget-sync'
+const appearance = useAppearanceStore()
+if (appearance.glassEnabled && appearance.glassEngine === 'native') checkNativeGlass()
+const nativeGlassRequested = computed(() => appearance.glassEnabled && appearance.glassEngine === 'native' && nativeGlassAvailable.value && !nativeGlassFailed.value)
 const store = useScheduleStore()
 let enableLaunchScreen = false
 // #ifdef APP-PLUS
@@ -126,9 +140,10 @@ enableLaunchScreen = claimLaunchScreen()
 // An explicit local preview; ordinary web users never get a blocking intro.
 enableLaunchScreen = import.meta.env.DEV && new URLSearchParams(window.location.search).get('launchPreview') === '1'
 // #endif
+const launchRevealing = ref(false)
 const launchVisible = ref(enableLaunchScreen)
 const launchReady = ref(false)
-onReady(() => { launchReady.value = true; if (!launchVisible.value) closeNativeLaunchScreen() })
+onReady(() => { launchReady.value = true; checkNativeGlass(); if (!launchVisible.value) closeNativeLaunchScreen() })
 onHide(() => { if (launchVisible.value) { launchVisible.value = false; closeNativeLaunchScreen() } })
 const pageInstance = getCurrentInstance()
 const panel = ref('')
@@ -143,10 +158,16 @@ const navigationBlocked = computed(() => (importSection.value !== 'home' && impo
   || (activeTab.value === 2 && (settingsPhase.value === 'entering' || settingsPhase.value === 'open')))
 const calendarView = ref<'grid' | 'list'>('grid')
 const selected = ref<Tile | null>(null)
+const detailPrepared = ref(false)
+const gridAddPrepared = ref(false)
+const preparedTile = shallowRef<Tile>()
+const detailTile = computed(() => selected.value || preparedTile.value)
+const courseDetail = ref<{ resetActions: () => void } | null>(null)
 const selectedWeek = ref(store.week)
 const pendingSlot = ref<GridSlot>()
 const choosingCourse = ref(false)
 const gridEdit = ref<GridEdit>()
+const detailCoveredByEditor = computed(() => panel.value === 'edit' && !gridEdit.value)
 const gridAddDismissal = ref(0)
 // The sheet retains its slot until its real exit ends. Keep the highlight
 // behind the fading scrim for that same lifetime, including a quick reopen.
@@ -165,12 +186,26 @@ const editScope = ref<CourseEditScope>('course')
 const courseEditor = ref<{ requestClose: () => void } | null>(null)
 const courseDeleteError = ref('')
 const conflictTiles = ref<Tile[]>([])
-// Release always uses V2; legacy swipe-version storage is intentionally ignored.
+// Remount the calendar when its semester changes.
 const pagerEpoch = ref(0)
 const focusedDayISO = ref('')
 const dashboardDateOverride = ref('')
 const now = ref(new Date())
 const homeVisible = ref(true)
+// Keep the detail content between visits. The smaller add menu only borrows
+// the interval from a confirmed long press to the end of its exit.
+watch(() => store.schedule, () => {
+  preparedTile.value = undefined
+  detailPrepared.value = false
+  gridAddPrepared.value = false
+})
+const prepareDetailWeek = computed(() => launchReady.value && !launchVisible.value && homeVisible.value &&
+  activeTab.value === 0 && !panel.value && importSection.value === 'home' && !detailPrepared.value ? store.week : 0)
+function prepareDetail(week: number) {
+  if (!week || week !== prepareDetailWeek.value) return
+  preparedTile.value = getWeekPanel(store.schedule, week).tiles[0]
+  if (preparedTile.value) detailPrepared.value = true
+}
 const presentedRelease = ref<AppRelease | null>(null)
 const updateIdle = computed(() => launchReady.value && !launchVisible.value && homeVisible.value && !panel.value &&
   !pendingSlot.value && !pendingWidgetAction.value && importSection.value === 'home' && settingsPhase.value === 'idle')
@@ -209,50 +244,31 @@ onHide(() => { homeVisible.value = false; stopClock() })
 const todayISO = computed(() => chinaDate(now.value))
 const dashboardDateISO = computed(() => dashboardDateOverride.value || todayISO.value)
 const displayWeek = computed(() => store.week)
-function daysForWeek(week: number) { return Array.from({length:7},(_,i) => { const iso = chinaDate(dateAt(store.schedule.semester.monday,week,i+1)); return {day:i+1,label:['一','二','三','四','五','六','日'][i],date:Number(iso.slice(8)),iso} }) }
-const days = computed(() => daysForWeek(displayWeek.value))
+const days = computed(() => daysForWeek(store.schedule.semester.monday, displayWeek.value))
 const weekRange = computed(() => `${Number(days.value[0].iso.slice(5,7))}.${String(days.value[0].date).padStart(2,'0')} — ${Number(days.value[6].iso.slice(5,7))}.${String(days.value[6].date).padStart(2,'0')}`)
 const boundedCurrent = computed(() => Math.min(store.schedule.semester.weeks,Math.max(1,store.currentWeek)))
-type TileGroup = ReturnType<typeof layoutTiles>[number]
-const weekPanelCache = new WeakMap<Schedule, Map<number, WeekPanel>>()
-function getWeekPanel(week: number): WeekPanel {
-  const schedule = store.schedule
-  let cache = weekPanelCache.get(schedule)
-  if (!cache) {
-    cache = new Map<number, WeekPanel>()
-    weekPanelCache.set(schedule, cache)
-  }
-  const cached = cache.get(week)
-  if (cached) return cached
-  const panelTiles = tilesForWeek(schedule, week)
-  const panelDays = daysForWeek(week)
-  const groups = layoutTiles(panelTiles)
-  const groupsByDay = Array.from({ length: 7 }, () => [] as TileGroup[])
-  for (const group of groups) groupsByDay[group.day - 1].push(group)
-  const panel: WeekPanel = {
-    week,
-    month: Number(panelDays[0].iso.slice(5,7)),
-    days: panelDays,
-    tiles: panelTiles,
-    groupsByDay
-  }
-  cache.set(week, panel)
-  return panel
-}
-const nativePanels = computed(() => {
-  // Keep five neighboring contents warm; the remaining swiper slots are empty.
-  return Array.from({ length: store.schedule.semester.weeks }, (_, index) =>
-    Math.abs(index + 1 - store.week) <= 2 ? getWeekPanel(index + 1) : null)
-})
 function groupConflict(group: ReturnType<typeof layoutTiles>[number]): boolean { return hasTileConflict(group.tiles) }
-// V2's view controller suppresses post-swipe clicks before they reach these handlers.
-function showDetail(tile:Tile, week = store.week) { courseDeleteError.value='';selected.value=tile;selectedWeek.value=week;panel.value='detail' }
+function showDetail(tile:Tile, week = store.week) {
+  courseDeleteError.value = ''
+  selected.value = tile
+  selectedWeek.value = week
+  detailPrepared.value = true
+  panel.value = 'detail'
+}
 function showTodayDetail(tile: DatedTile) {
   const week = teachingWeek(store.schedule.semester.monday, new Date(`${tile.actualDate}T12:00:00+08:00`))
   showDetail(tile, week)
 }
 function openGroup(group:ReturnType<typeof layoutTiles>[number]) { if(!groupConflict(group)) showDetail(group.tiles[0]); else { conflictTiles.value=group.tiles;panel.value='conflicts' } }
 function closePanel() { panel.value = ''; gridEdit.value = undefined }
+function prepareGridAdd() {
+  if (!panel.value && activeTab.value === 0) gridAddPrepared.value = true
+}
+function finishGridAdd() {
+  pendingSlot.value = undefined
+  choosingCourse.value = false
+  gridAddPrepared.value = false
+}
 function closeEditor() { if (gridEdit.value) closePanel(); else panel.value = 'detail' }
 function openGridSlot(slot: GridSlot) {
   if (panel.value || activeTab.value !== 0 || slot.week !== store.week) {
@@ -261,6 +277,7 @@ function openGridSlot(slot: GridSlot) {
   }
   if (slot.tileId) { beginGridEdit(slot); return }
   pendingSlot.value = slot
+  gridAddPrepared.value = true
   choosingCourse.value = false
   panel.value = 'grid-add'
 }
@@ -429,7 +446,7 @@ watch([pendingWidgetAction, importSection, panel, widgetRouteReady, homeVisible]
 @media (max-width:374px) { .top-area { padding-left:16px; padding-right:16px; }.week-navigation { gap:3px; }.week-select { gap:4px; font-size:12px; }.week-view-toggle { width:38px; height:40px; }.week-range { font-size:9px; }.week-controls .icon-button { width:32px; }.back-current { min-width:44px; padding:0 4px; font-size:9px; }}
 @media (min-width:600px) { .app-shell { padding:40px 0; background:radial-gradient(ellipse at 25% 20%,#edf3f9,transparent 65%),#edf1f5; position:relative; }.phone-canvas { width:390px; max-height:860px; border-radius:30px; border:1px solid #dae3ec; box-shadow:0 24px 80px #405e7712; }.top-area { padding-top:calc(var(--status-bar-height, 0px) + var(--top-visual-gap)); }.desktop-caption { position:absolute; left:calc(50% - 390px); top:94px; display:flex; flex-direction:column; gap:14px; font-size:19px; font-weight:600; letter-spacing:1px; }.desktop-subtitle { font-size:11px; font-weight:400; color:#8b9dae; margin-top:2px; letter-spacing:.5px; }.desktop-footer { display:flex; flex-direction:column; gap:7px; position:absolute; left:calc(50% + 233px); bottom:76px; color:#93a5b7; font-size:9px; letter-spacing:1px; } }
 @media (min-width:600px) and (max-width:900px) { .desktop-caption,.desktop-footer { display:none; } }
-.grid-slot-summary { padding:0 2px 12px; color:#5d7288; font-size:13px; }
-.grid-kind-choice { display:flex; align-items:center; justify-content:space-between; gap:14px; width:100%; min-height:47px; padding:8px 4px; text-align:left; border-bottom:1px solid #e4ebf1; font-size:15px; }
+.grid-slot-summary { padding-bottom:7px; color:#5d7288; font-size:13px; }
+.grid-kind-choice { display:flex; align-items:center; justify-content:space-between; gap:14px; width:100%; min-height:47px; padding:8px 4px 8px 0; text-align:left; border-bottom:1px solid #e4ebf1; font-size:15px; }
 .grid-kind-choice .muted { font-size:12px; }
 </style>

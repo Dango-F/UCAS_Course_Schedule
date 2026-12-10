@@ -1,0 +1,24 @@
+page, uni-page-body { height: 100%; background: #F6F8FC; color: #203047; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; font-size: 14px; -webkit-font-smoothing: antialiased; }
+view, scroll-view, button, input, uni-view, uni-scroll-view, uni-button, uni-input { box-sizing: border-box; }
+button[class], uni-button[class] { margin: 0; padding: 0; border: 0; font-size: inherit; font-family: inherit; line-height: 1.4; color: inherit; background: transparent; border-radius: 0; }
+button[class]::after, uni-button[class]::after { border: none; }
+button:focus-visible, input:focus-visible, uni-button:focus-visible { outline: 2px solid #527DA8; outline-offset: 3px; }
+button[disabled], uni-button[disabled] { color: #a4afbe; background: transparent; opacity: .5; }
+button:active, uni-button:active { opacity: .72; }
+// A single tap activates the control immediately on Android WebView. Glass
+// drag targets and sliders retain their own, more specific gesture policies.
+button, uni-button, .overview-card, .sheet-backdrop, .widget-notice-backdrop { touch-action: manipulation; }
+.number { font-variant-numeric: tabular-nums; }
+button.primary-button, uni-button.primary-button { min-height: 48px; border-radius: 16px; background: #527DA8; color: white; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; padding: 12px 20px; }
+button.secondary-button, uni-button.secondary-button { min-height: 48px; border: 1px solid #E7EDF4; background: white; border-radius: 16px; padding: 12px 20px; }
+.muted { color: #718096; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+// Shared by the editor and routed panels on WebViews without Element.animate.
+@keyframes editor-reveal {
+  from { transform: var(--panel-slide-start, translate3d(var(--panel-offset),0,0)); opacity: var(--panel-slide-start-opacity, 1); }
+  to { transform: translate3d(0,0,0); opacity: 1; }
+}
+@keyframes panel-return {
+  from { transform: var(--panel-slide-start, translate3d(0,0,0)); opacity: var(--panel-slide-start-opacity, 1); visibility: visible; }
+  to { transform: translate3d(var(--panel-offset),0,0); opacity: 0; visibility: hidden; }
+}

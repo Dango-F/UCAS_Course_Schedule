@@ -4,7 +4,7 @@ import { DEFAULT_GLASS_CLARITY, normalizeGlassClarity } from '../domain/glass-ma
 import { DEFAULT_HOP_PEAK } from '../domain/navigation-hop'
 
 /** Real navigation physics over sample content; selections never change routes. */
-export function createGlassPreview(root, initialClarity) {
+export function createGlassPreview(root, initialClarity, optics) {
   const doc = root.ownerDocument, win = doc.defaultView
   const button = root.querySelector('.glass-compare')
   const lensRoot = root.querySelector('.preview-lens-root')
@@ -22,7 +22,7 @@ export function createGlassPreview(root, initialClarity) {
     activeIndex = index
     syncSelection()
     lens.configure(current())
-  })
+  }, optics)
   function syncSelection() {
     lensRoot.querySelectorAll('[data-nav-index]').forEach((item,i) => {
       item.setAttribute('aria-pressed',String(i===activeIndex))

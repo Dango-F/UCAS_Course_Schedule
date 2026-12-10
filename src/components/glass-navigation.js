@@ -111,32 +111,47 @@ export function flowLandingDeformation(amount, destination, direction, count = 3
   return {stretch:1 + .035 * t, squeeze:1 + .018 * t, shift:0, origin:50}
 }
 
-export function createGlassNavigation(root, initial, select) {
+// The outer surface and selector belong to the bar, across motion modes.
+export function installNavigationOptics(root, clarity) {
+  const indicator = root.querySelector('.glass-selection')
+  const outer = installGlassLens(root, root.querySelector('.glass-surface'), clarity)
+  const selector = installGlassLens(indicator, indicator.firstElementChild, clarity, {selector:true})
+  return { outer, selector, destroy() { selector.destroy(); outer.destroy() } }
+}
+
+export function createGlassNavigation(root, initial, select, preparedOptics) {
   const clock = createGlassFrameClock(root.ownerDocument.defaultView)
-  const touchLight = createGlassTouchLight(root, initial, clock)
+  const optical = initial.opticsEnabled !== false
+  const touchLight = optical ? createGlassTouchLight(root, initial, clock) : null
+  const optics = preparedOptics || (optical ? installNavigationOptics(root, initial.clarity) : null)
+  optics?.outer.setClarity(initial.clarity)
   let mode = initial.navMotion === 'hop' ? 'hop' : 'flow'
-  const create = config => mode === 'hop' ? createHopNavigation(root, config, select, clock) : createFlowNavigation(root, config, select, clock)
+  const create = config => (mode === 'hop' ? createHopNavigation : createFlowNavigation)(root, config, select, clock, optics?.selector)
   let controller = create(initial)
   return {
     configure(next) {
-      touchLight.configure(next)
+      touchLight?.configure(next)
+      optics?.outer.setClarity(next.clarity)
       const nextMode = next.navMotion === 'hop' ? 'hop' : 'flow'
       if (nextMode !== mode) { controller.destroy(); mode = nextMode; controller = create(next) }
       else controller.configure(next)
     },
-    suspend() { touchLight.suspend(); controller.suspend() },
-    destroy() { touchLight.destroy(); controller.destroy() }
+    suspend() { touchLight?.suspend(); controller.suspend() },
+    destroy() {
+      touchLight?.destroy()
+      controller.destroy()
+      if (preparedOptics) optics.selector.setStrength(0)
+      else optics?.destroy()
+    }
   }
 }
 
-function createFlowNavigation(root, initial, select, clock) {
+function createFlowNavigation(root, initial, select, clock, selectorLens) {
   const doc = root.ownerDocument, win = doc.defaultView
   const bar = root.querySelector('.glass-bar'), indicator = root.querySelector('.glass-selection')
   const light = root.querySelector('.glass-light')
   const buttons = Array.from(root.querySelectorAll('[data-nav-index]'))
   const tabCount = buttons.length
-  const lens = installGlassLens(root, root.querySelector('.glass-surface'), initial.clarity)
-  const selectorLens = installGlassLens(indicator, indicator.firstElementChild, initial.clarity, {selector:true})
   let material = 0, materialMotion = null
   const listeners = []
   let config = initial, press = null
@@ -175,7 +190,7 @@ function createFlowNavigation(root, initial, select, clock) {
     root.classList.toggle('is-material-clear', material > 0)
     root.style.setProperty('--glass-material-progress', material.toFixed(4))
     const progress = quiet() ? 0 : Math.max(0, Math.min(1, pressure.value))
-    selectorLens.setStrength(progress)
+    selectorLens?.setStrength(progress)
     const shape = qElastic() ? glassDeformation(speed) : {stretch:1, squeeze:1}
     const targetStretch = 1 + (shape.stretch - 1) * progress, targetSqueeze = 1 + (shape.squeeze - 1) * progress
     // Both approaches blend from the rendered travelling shape. A wall must
@@ -398,7 +413,6 @@ function createFlowNavigation(root, initial, select, clock) {
     const changedTab = config.activeIndex !== next.activeIndex
     const changedQElastic = (config.qElastic !== false) !== (next.qElastic !== false)
     config = next
-    lens.setClarity(config.clarity)
     root.classList.toggle('is-quiet', config.reducedMotion)
     root.classList.toggle('is-flow-shadow-disabled', !qElastic())
     if (changedQElastic) {
@@ -426,8 +440,6 @@ function createFlowNavigation(root, initial, select, clock) {
       clock.cancel(paintFrame)
       listeners.forEach(remove => remove())
       resizeObserver?.disconnect()
-      lens.destroy()
-      selectorLens.destroy()
       root.classList.remove('is-material-clear', 'is-pressed', 'is-dragging', 'is-flow-shadow-disabled')
       root.style.removeProperty('--glass-press')
       root.style.removeProperty('--glass-material-progress')

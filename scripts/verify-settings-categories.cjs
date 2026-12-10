@@ -399,7 +399,7 @@ async function main() {
       await new Promise(resolve=>requestAnimationFrame(resolve));
       return {entry,exit:await measure('.settings-back')};
     })()`);
-    assert.equal(timing.entry.duration,340);
+    assert.equal(timing.entry.duration,250);
     assert.equal(timing.exit.duration,150);
     for (const motion of [timing.entry,timing.exit]) {
       assert.equal(motion.elapsed,motion.duration);
@@ -409,7 +409,7 @@ async function main() {
     }
     assert.ok(timing.entry.samples.at(-1)<timing.entry.samples[0]);
     assert.ok(timing.exit.samples.at(-1)>timing.exit.samples[0]);
-    checks.push('entry 340ms and return 150ms, verified against the running transform animations');
+    checks.push('entry 250ms and return 150ms, verified against the running transform animations');
     await waitFor("document.querySelector('.settings-page')?.dataset.settingsSection==='home'");
     await open('display');
     const appearanceTap=await tapPoint('[data-settings-entry="appearance"]');

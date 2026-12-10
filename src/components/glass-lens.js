@@ -11,6 +11,7 @@
 import { glassClarityProfile, normalizeGlassClarity } from '../domain/glass-material'
 import { createOpticalMap, spectralFilterPrimitives, SPECTRAL_SAMPLES, opticalMapScale } from './glass-spectrum.js'
 import { createGlassBackdropAdaptation } from './glass-adaptive.js'
+import { viewIsMoving } from './view-idle.js'
 
 /** Inward sampling offset, in CSS pixels. Interior remains undistorted. */
 export function capsuleRefraction(x, y, width, height, rim = 16, amount = 10) {
@@ -106,18 +107,21 @@ function encodedMaps(doc, width, height, pixelRatio, selector, dispersed, depth,
   return entry.urls
 }
 
-export function preparePreviewMaps(root) {
+export function preparePreviewMaps(root, onReady) {
   const doc = root.ownerDocument, win = doc.defaultView
   if (!win.requestIdleCallback || !/(?:Chrome|Chromium|Edg)\//.test(win.navigator.userAgent)
     || !win.CSS?.supports('backdrop-filter', 'url(#glass)')
     || win.matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)').matches) return
   let index = 0
-  let idle = 0, layout = null, children = null
-  function schedule() { if (!idle) idle = win.requestIdleCallback(prepare) }
+  let idle = 0, retry = 0, layout = null, children = null
+  let finished = false
+  function schedule() { if (!finished && !idle) idle = win.requestIdleCallback(prepare) }
   function stopObserving() { layout?.disconnect(); children?.disconnect(); layout = children = null }
   function prepare(deadline) {
     idle = 0
     if (doc.hidden) return
+    if (viewIsMoving(doc)) { win.clearTimeout(retry); retry = win.setTimeout(schedule, 120); return }
+    if (index === 2) { finished = true; doc.removeEventListener('visibilitychange', schedule); onReady?.(); return }
     // Android may deliver the renderjs binding before it inserts the preview
     // children. Resolve the actual laid-out surfaces in the view's own DOM.
     const surface = root.querySelector(index === 0 ? '.glass-surface' : '.glass-selection > :first-child')
@@ -136,14 +140,17 @@ export function preparePreviewMaps(root) {
     if (deadline.timeRemaining() >= 1.5) {
       const selector = index === 1
       try {
-        const urls = encodedMaps(doc, surface.clientWidth, surface.clientHeight, selector ? Math.max(1, win.devicePixelRatio || 1) : 1, selector, true, true, deadline)
+        const end = win.performance.now() + 4
+        const budget = { timeRemaining: () => Math.min(deadline.timeRemaining(), end - win.performance.now()) }
+        const urls = encodedMaps(doc, surface.clientWidth, surface.clientHeight, selector ? Math.max(1, win.devicePixelRatio || 1) : 1, selector, true, true, budget)
         if (urls.length === (selector ? SPECTRAL_SAMPLES.length : 1)) index++
       } catch { return }
     }
-    if (index < 2) schedule()
+    schedule()
   }
   schedule()
-  return () => { stopObserving(); win.cancelIdleCallback(idle) }
+  doc.addEventListener('visibilitychange', schedule)
+  return () => { finished = true; stopObserving(); doc.removeEventListener('visibilitychange', schedule); win.clearTimeout(retry); win.cancelIdleCallback(idle) }
 }
 
 /** Generate the displacement map only on mount/size change, not on slider input. */

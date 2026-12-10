@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
+import { installGlassLens } from '../src/components/glass-lens.js'
 import { createGlassNavigation, glassSpring, flowLandingDeformation, flowImpactReady, flowImpactProgress, flowBrakeReady, flowBrakeFrame, flowWallReady, flowWallFrame, flowWallOrigin, FLOW_BRAKE_OVERSHOOT, FLOW_LANDING_REBOUND_DURATION, FLOW_LANDING_DURATION } from '../src/components/glass-navigation.js'
 import { hopLandingSquash, landingInertiaFrame, hopInertiaStart, hopWallStart, HOP_TRAVEL_DURATION, HOP_LANDING_COMPRESS_DURATION, HOP_SQUASH_DURATION, HOP_SQUASH_REBOUND_DURATION } from '../src/components/glass-hop.js'
 
 vi.mock('../src/components/glass-lens.js', () => ({
-  installGlassLens:() => ({setClarity:vi.fn(),setStrength:vi.fn(),destroy:vi.fn()})
+  installGlassLens:vi.fn(() => ({setClarity:vi.fn(),setStrength:vi.fn(),destroy:vi.fn()}))
 }))
 vi.mock('../src/components/glass-touch-light.js', () => ({
   createGlassTouchLight:() => ({configure:vi.fn(),suspend:vi.fn(),destroy:vi.fn()})
@@ -74,6 +75,19 @@ function fixture(reducedMotion = false, count = 3, allowPagePan = false) {
   }
   return {root,indicator,win,doc,controller,frames,select,step,state,event,click,configure,arrive,wallApproach,bounds,classes}
 }
+
+it('keeps both optical surfaces across motion mode switches and releases them on unmount', () => {
+  const install = vi.mocked(installGlassLens)
+  install.mockClear()
+  const f = fixture()
+  f.configure({navMotion:'hop'})
+  f.configure({navMotion:'flow'})
+  expect(install).toHaveBeenCalledTimes(2)
+  const lenses = install.mock.results.map(result => result.value)
+  for (const lens of lenses) expect(lens.destroy).not.toHaveBeenCalled()
+  f.controller.destroy()
+  for (const lens of lenses) expect(lens.destroy).toHaveBeenCalledOnce()
+})
 
 describe('pressed glass in a scrollable preview', () => {
   it.each(['hop', 'flow'])('holds %s through native pan and cancels selection on lift', navMotion => {

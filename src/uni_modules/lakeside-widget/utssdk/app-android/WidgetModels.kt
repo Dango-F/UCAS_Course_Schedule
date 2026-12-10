@@ -93,7 +93,7 @@ internal data class WidgetSnapshot(val revision: String, val semester: WidgetSem
                 val start = row.getLong("start"); val end = row.getLong("end")
                 val startSection = row.getInt("startSection"); val endSection = row.getInt("endSection")
                 require(end > start && WidgetClock.date(start) == date && WidgetClock.date(end) == date)
-                require(startSection >= 1 && endSection in startSection..20)
+                require((startSection == 0 && endSection == 0) || (startSection >= 1 && endSection in startSection..20))
                 require(semester != null && date >= semester.monday && date <= semester.endDate)
                 val id = row.getString("id"); require(ids.add(id) && id.isNotBlank())
                 val startTime = row.getString("startTime"); val endTime = row.getString("endTime")

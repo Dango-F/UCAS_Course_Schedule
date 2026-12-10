@@ -1,20 +1,13 @@
 import { computed, reactive } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { calendarListDays } from '../src/domain/calendar-list-view'
-import type { WeekPanel } from '../src/domain/calendar-view'
+import { getWeekPanel } from '../src/domain/calendar-view'
 import { makeDemo } from '../src/data/demo'
-import { compactNumbers, hasTileConflict, layoutTiles, tilesForWeek } from '../src/domain/schedule'
+import { compactNumbers, hasTileConflict } from '../src/domain/schedule'
 
 function fixture() {
   const schedule = makeDemo('normal')
-  const tiles = tilesForWeek(schedule, 1)
-  const groups = layoutTiles(tiles)
-  const panel: WeekPanel = {
-    week: 1, month: 9, tiles,
-    days: Array.from('一二三四五六日', (label, i) => ({ day: i + 1, label, date: i + 7, iso: `2026-09-${String(i + 7).padStart(2, '0')}` })),
-    groupsByDay: Array.from({ length: 7 }, (_, i) => groups.filter(group => group.day === i + 1))
-  }
-  return { schedule, panel }
+  return { schedule, panel: getWeekPanel(schedule, 1) }
 }
 
 describe('cached list presentation', () => {

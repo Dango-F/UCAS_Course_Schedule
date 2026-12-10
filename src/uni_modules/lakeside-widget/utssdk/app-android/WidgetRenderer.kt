@@ -238,7 +238,8 @@ internal class WidgetRenderer(private val context: Context) {
         statusLight(view, "ls_course_status", course, now)
         view.setInt(id("ls_course_card"), "setBackgroundResource", resource("drawable", if (ended) "ls_card_ended" else "ls_card_${course.color}"))
         text(view, "ls_course_start_section", course.startSection.toString()); text(view, "ls_course_end_section", course.endSection.toString())
-        visible(view, "ls_course_start_section", options.sections); visible(view, "ls_course_end_section", options.sections)
+        val showSections = options.sections && course.startSection > 0
+        visible(view, "ls_course_start_section", showSections); visible(view, "ls_course_end_section", showSections)
         text(view, "ls_course_start_time", course.startTime); text(view, "ls_course_end_time", course.endTime)
         val name = SpannableString(course.name)
         if (ended) name.setSpan(StrikethroughSpan(), 0, name.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

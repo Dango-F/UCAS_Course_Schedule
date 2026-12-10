@@ -1,0 +1,3 @@
+import { SupportsNativeGlass, UpdateNativeGlass } from './interface.uts'
+export const supportsNativeGlass: SupportsNativeGlass = () => false
+export const updateNativeGlass: UpdateNativeGlass = (_state) => {}

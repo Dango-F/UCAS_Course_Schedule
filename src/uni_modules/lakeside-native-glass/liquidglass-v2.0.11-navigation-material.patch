@@ -1,0 +1,122 @@
+--- a/liquidglass/src/main/java/com/example/liquidglass/LiquidGlassView.kt
++++ b/liquidglass/src/main/java/com/example/liquidglass/LiquidGlassView.kt
+@@ -669,7 +669,28 @@
+         get() = if (enableAdaptiveTint && material.adaptiveTint) adaptiveOverLight else overLight
+ 
+     // 透镜管线内部状态
++    private var navigationTint: Int? = null
++    private var navigationBlur: Float? = null
++    private var navigationDim = 0f
++
++    /** Allows a host to supply a matched material without changing the lens or tab behavior. */
++    fun setNavigationMaterial(tint: Int, blurRadiusPx: Float, dimAmount: Float) {
++        if (navigationTint == tint && navigationBlur == blurRadiusPx && navigationDim == dimAmount) return
++        navigationTint = tint
++        navigationBlur = blurRadiusPx
++        navigationDim = dimAmount
++        blurDirty = true
++        invalidate()
++    }
++
+     private var lensRenderer: GlassLensRenderer? = null
++    /** Prepare the per-view AGSL shader before this navigation layer is revealed. */
++    fun prepareNavigationLens() {
++        if (!useShaderPipeline || !GlassLensRenderer.isSupported()) return
++        val renderer = lensRenderer ?: GlassLensRenderer().also { lensRenderer = it }
++        renderer.prepareShader()
++    }
++
+     private var primaryShape: RectF? = null       // null = 视图整体
+     private var primaryShapeCorner = 0f
+     private var secondaryShape: RectF? = null
+@@ -1292,7 +1313,7 @@
+     private fun drawGlassEffect(canvas: Canvas) {
+         // ✅ 同步渲染，避免 Bitmap 生命周期问题
+         val bounds = RectF(0f, 0f, width.toFloat(), height.toFloat())
+-        val calculatedBlurRadius = (if (overLight) 12f else 4f) + blurAmount * 32f
++        val calculatedBlurRadius = navigationBlur ?: ((if (overLight) 12f else 4f) + blurAmount * 32f)
+ 
+         // ✅ 无障碍降级：不透明材质（Reduce Transparency）
+         if (shouldRenderOpaque()) {
+@@ -1344,7 +1365,7 @@
+                 // API 36+ 硬件画布：RuntimeXfermode 按局部亮度逐像素染色
+                 // （与透镜管线同一条曲线），否则回退全局染色覆盖层
+                 var perPixelTinted = false
+-                if (material.adaptiveTint && enableAdaptiveTint &&
++                if (navigationTint == null && material.adaptiveTint && enableAdaptiveTint &&
+                     canvas.isHardwareAccelerated && GlassRuntimeEffects.isSupported &&
+                     debugApiLevelCap >= Build.VERSION_CODES.BAKLAVA
+                 ) {
+@@ -1534,7 +1555,7 @@
+ 
+         // —— 染色：Regular + 自适应时改走着色器内逐像素染色；tint 固定传 0，
+         // 避免亮度采样 tick 更新全局染色触发无意义的 effect 重建 ——
+-        val adaptivePerPixel = material.adaptiveTint && enableAdaptiveTint
++        val adaptivePerPixel = navigationTint == null && material.adaptiveTint && enableAdaptiveTint
+ 
+         val params = GlassLensRenderer.LensParams(
+             blurRadius = radius,
+@@ -1556,7 +1577,7 @@
+             tint = if (adaptivePerPixel) 0 else currentTintColor(),
+             adaptiveTint = adaptivePerPixel,
+             glassTint = effectiveGlassTint,
+-            dim = material.dimAmount,
++            dim = if (navigationTint != null) navigationDim else material.dimAmount,
+             saturation = saturation,
+             press = press,
+             touchX = tx, touchY = ty, touchAmp = tAmp
+@@ -1614,6 +1635,7 @@
+      * 当前染色：自适应（亮度采样）或材质基础染色
+      */
+     private fun currentTintColor(): Int {
++        navigationTint?.let { return it }
+         if (material.adaptiveTint && enableAdaptiveTint) {
+             return adaptiveTintColor
+         }
+--- a/liquidglass/src/main/java/com/example/liquidglass/GlassLensRenderer.kt
++++ b/liquidglass/src/main/java/com/example/liquidglass/GlassLensRenderer.kt
+@@ -366,14 +366,7 @@
+         val height = glassView.height
+         if (width <= 0 || height <= 0) return false
+ 
+-        val sh = shader ?: try {
+-            RuntimeShader(LENS_AGSL).also { shader = it }
+-        } catch (e: Exception) {
+-            // AGSL 编译失败：标记不可用，让调用方永久回退旧管线
+-            Log.e(TAG, "Lens AGSL compile failed, falling back", e)
+-            shaderBroken = true
+-            return false
+-        }
++        val sh = prepareShader() ?: return false
+ 
+         // 计算相对背景视图的偏移（屏幕坐标差：兼容滚动容器，且背景视图在
+         // 另一个 window（Dialog/PopupWindow）时也成立）
+@@ -558,6 +551,17 @@
+         }
+     }
+ 
++    fun prepareShader(): RuntimeShader? {
++        if (shaderBroken) return null
++        return shader ?: try {
++            RuntimeShader(LENS_AGSL).also { shader = it }
++        } catch (e: Exception) {
++            Log.e(TAG, "Lens AGSL compile failed, falling back", e)
++            shaderBroken = true
++            null
++        }
++    }
++
+     fun release() {
+         renderNode.discardDisplayList()
+         layerNode.discardDisplayList()
+--- a/liquidglass/src/main/java/com/example/liquidglass/LiquidGlassTabBar.kt
++++ b/liquidglass/src/main/java/com/example/liquidglass/LiquidGlassTabBar.kt
+@@ -267,7 +267,7 @@
+         val overshoot = OvershootInterpolator(1.1f)
+ 
+         settleAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+-            duration = 380
++            duration = 250
+             addUpdateListener { anim ->
+                 val t = anim.animatedValue as Float
+                 val s = sin(PI.toFloat() * min(t * 1.15f, 1f))

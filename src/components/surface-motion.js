@@ -1,7 +1,13 @@
+import { panelSlideTransform } from './panel-slide'
+
 // The entering surface responds immediately and settles at rest. Exits from
 // rest have zero endpoint velocities so a readable surface can travel away.
 export const SURFACE_ENTER_EASING = 'cubic-bezier(.24,.56,.34,1)'
 export const SURFACE_EXIT_EASING = 'cubic-bezier(.32,0,.68,1)'
+
+export function createPanelSlide(element) {
+  return createSurfaceMotion(element, 'transform', panelSlideTransform, 1)
+}
 
 // The compositor interpolates a single scalar (translation or opacity).
 // Sample the eased timeline only when a gesture reverses an ongoing motion.

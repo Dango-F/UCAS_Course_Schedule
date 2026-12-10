@@ -1,0 +1,1 @@
+{"id": "native-week-layer", "displayName": "Android Week Pager", "version": "1.0.0", "description": "Native Android week pager", "engines": {"HBuilderX": "^5.24.0"}, "dcloudext": {"type": "uts"}, "uni_modules": {"dependencies": [], "encrypt": []}}

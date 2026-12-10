@@ -1,0 +1,2 @@
+export type SupportsNativeGlass = () => boolean
+export type UpdateNativeGlass = (state: string) => void

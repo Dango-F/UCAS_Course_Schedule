@@ -20,12 +20,12 @@ import { useAppearanceStore } from '../stores/appearance'
 import { NAVIGATION_ITEMS } from './navigation-items'
 export default defineComponent({
   components: { AppIcon },
-  props: { week: {type:Number, required:true}, activeIndex: {type:Number, default:0}, visible: {type:Boolean, default:true}, reducedMotion:Boolean },
+  props: { activeIndex: {type:Number, default:0}, visible: {type:Boolean, default:true}, reducedMotion:Boolean },
   emits:['select'],
   setup(props) {
     const appearance = useAppearanceStore()
     const items = NAVIGATION_ITEMS
-    return { items, navConfig:computed(() => ({week:props.week, activeIndex:props.activeIndex, reducedMotion:props.reducedMotion, clarity:appearance.glassClarity, touchLight:appearance.glassTouchLight, navMotion:appearance.navMotion, qElastic:appearance.qElastic, hopPeak:appearance.navHopPeak, navVisibility:appearance.navVisibility})) }
+    return { items, navConfig:computed(() => ({activeIndex:props.activeIndex, reducedMotion:props.reducedMotion, clarity:appearance.glassClarity, touchLight:appearance.glassTouchLight, navMotion:appearance.navMotion, qElastic:appearance.qElastic, hopPeak:appearance.navHopPeak, navVisibility:appearance.navVisibility})) }
   },
   methods: { onViewSelect(index:number) { if (this.visible && index >= 0 && index < this.items.length) this.$emit('select', index) } }
 })

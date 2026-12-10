@@ -7,7 +7,7 @@
         <view class="sample-course sample-teal"><text class="sample-title">学术英语</text><text>10:30–12:10</text><text class="sample-teacher">王老师 · 教二105</text><text>课程论文</text></view>
         <view class="sample-course sample-purple"><text class="sample-title">机器学习</text><text>13:30–15:10</text><text class="sample-teacher">陈老师 · 教一208</text><text>课堂展示</text></view>
       </view>
-      <view class="preview-lens-root">
+      <view class="preview-lens-root" :inert="!active || undefined">
         <view class="glass-bar" :style="{ '--glass-tab-count':items.length }" role="group" aria-label="玻璃交互示例，不切换页面">
           <view class="glass-surface" aria-hidden="true"/><view class="glass-edge" aria-hidden="true"><view class="glass-light"/></view><view class="glass-selection" aria-hidden="true"><view><view class="glass-touch-light"><view class="glass-touch-sheen"/></view></view></view>
           <button v-for="(item,index) in items" :key="item.label" class="nav-item" :data-nav-index="active ? index : undefined" :aria-pressed="active ? index === 0 : undefined" :aria-label="`体验${item.label}动画`"><AppIcon :name="item.icon" :size="25" color="#202126"/><text>{{ item.label }}</text></button>
@@ -41,10 +41,11 @@ export default defineComponent({
 
 <script module="glassPreview" lang="renderjs">
 import { createGlassPreview } from './glass-preview.js'
+import { installNavigationOptics } from './glass-navigation.js'
 import { preparePreviewMaps } from './glass-lens.js'
 export default {
   mounted() { this.previewMounted = true; this.syncPreview() },
-  beforeUnmount() { this.previewMounted = false; this.cancelMaps?.(); this.stopPreview() },
+  beforeUnmount() { this.previewMounted = false; this.cancelMaps?.(); this.stopPreview(); this.optics?.destroy() },
   methods: {
     stopPreview() {
       clearTimeout(this.previewTimer)
@@ -58,7 +59,11 @@ export default {
       const root = this.previewElement || (this.$el?.querySelector ? this.$el : document.getElementById('glass-material-preview'))
       if (!this.previewValue.active) {
         this.stopPreview()
-        if (!this.cancelMaps && root) this.cancelMaps = preparePreviewMaps(root)
+        if (!this.optics && !this.cancelMaps && root) this.cancelMaps = preparePreviewMaps(root, () => {
+          if (this.previewMounted && root.isConnected && !this.previewValue.active) {
+            this.optics = installNavigationOptics(root.querySelector('.preview-lens-root'), this.previewValue.clarity)
+          }
+        })
         return
       }
       this.cancelMaps?.()
@@ -74,7 +79,10 @@ export default {
       const attach = () => {
         this.initialLayout?.disconnect()
         this.initialLayout = null
-        if (this.previewMounted && this.previewValue.active && root.isConnected) this.previewController = createGlassPreview(root, this.previewValue)
+        if (this.previewMounted && this.previewValue.active && root.isConnected) {
+          this.optics ||= installNavigationOptics(root.querySelector('.preview-lens-root'), this.previewValue.clarity)
+          this.previewController = createGlassPreview(root, this.previewValue, this.optics)
+        }
       }
       // The observer supplies first-paint layout without interrupting mounting.
       if (typeof ResizeObserver === 'undefined') attach()

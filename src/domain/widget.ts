@@ -1,4 +1,4 @@
-import { tileTitle, chinaDate, dateAt, hasTileConflict, isSchedule, layoutTiles, teachingWeek, tilesForWeek, type CourseColor, type Schedule, type Tile } from './schedule'
+import { tileTitle, tileTime, chinaDate, dateAt, hasTileConflict, isSchedule, layoutTiles, teachingWeek, tilesForWeek, type CourseColor, type Schedule, type Tile } from './schedule'
 import { tileEndTimestamp, tileStartTimestamp, tilesForDate } from './today'
 
 export type WidgetKind = 'large' | 'small'
@@ -56,16 +56,16 @@ export function buildWidgetSnapshot(schedule: Schedule | null, now = Date.now())
   const occurrences: WidgetOccurrence[] = []
   if (schedule) for (let week = 1; week <= schedule.semester.weeks; week++) {
     const tiles = tilesForWeek(schedule, week)
-    const conflicts = new Set(layoutTiles(tiles).filter(group => hasTileConflict(group.tiles)).flatMap(group => group.tiles.map(tile => tile.id)))
+    const conflicts = new Set(layoutTiles(tiles, schedule.periods).filter(group => hasTileConflict(group.tiles)).flatMap(group => group.tiles.map(tile => tile.id)))
     for (const tile of tiles) {
       const date = chinaDate(dateAt(schedule.semester.monday, week, tile.meeting.day))
       const start = tileStartTimestamp(schedule, tile, date), end = tileEndTimestamp(schedule, tile, date)
-      if (start === null || end === null || end <= start) throw new Error('课程起止时间无效，请重新同步课表')
+      const { start: startTime, end: endTime } = tileTime(schedule.periods, tile)
+      if (start === null || end === null || end <= start || !startTime || !endTime) throw new Error('课程起止时间无效，请重新同步课表')
       occurrences.push({ id: JSON.stringify([schedule.semester.id, date, tile.meeting.id, tile.start, tile.end]),
         courseId: tile.course.id, meetingId: tile.meeting.id, date, start, end,
         startSection: tile.start, endSection: tile.end,
-        startTime: schedule.periods.find(period => period.section === tile.start)!.start,
-        endTime: schedule.periods.find(period => period.section === tile.end)!.end,
+        startTime, endTime,
         name: tileTitle(tile), teacher: tile.course.teacher, location: tile.meeting.location,
         color: tile.course.color, conflict: conflicts.has(tile.id) })
     }
@@ -81,7 +81,8 @@ export function parseWidgetAction(raw: string | null): WidgetAction | null {
     if (!value || typeof value.eventId !== 'string' || !value.eventId || !['today', 'calendar', 'course', 'settings', 'semester', 'import'].includes(value.target)
       || !Number.isInteger(value.widgetId) || value.widgetId < 0 || typeof value.date !== 'string' || !validWidgetDate(value.date)) return null
     if (value.target === 'course' && (typeof value.semesterId !== 'string' || typeof value.courseId !== 'string' || typeof value.meetingId !== 'string'
-      || !Number.isInteger(value.startSection) || !Number.isInteger(value.endSection) || value.startSection! < 1 || value.endSection! < value.startSection!)) return null
+      || !Number.isInteger(value.startSection) || !Number.isInteger(value.endSection) || value.startSection! < 0 ||
+      value.endSection! < value.startSection! || (value.startSection === 0 && value.endSection !== 0))) return null
     return value
   } catch { return null }
 }

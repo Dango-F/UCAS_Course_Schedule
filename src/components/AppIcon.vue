@@ -21,7 +21,7 @@ const paths: Record<string,string> = {
   trash:'<path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 4v5m4-5v5"/>',
   arrow:'<path d="M5 12h14m-5-5 5 5-5 5"/>',
   shield:'<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6Z"/><path d="m8 12 3 3 5-6"/>',
-  check:'<path d="m5 12 4 4L19 6"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>',
+  check:'<path d="m5 12 4 4L19 6"/>', 'alert-circle':'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>',
   motion:'<path d="M12 4a8 8 0 1 1-8 8"/><path d="M4 8v.01M7 5v.01"/>',
   lake:'<path d="m3 10 5-5 5 5 3-3 5 5M3 15c3-3 6 3 9 0s6 3 9 0M5 19c3-2 5 2 8 0s4 2 6 0"/>',
 }

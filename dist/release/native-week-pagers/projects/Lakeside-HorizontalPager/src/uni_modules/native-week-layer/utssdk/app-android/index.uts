@@ -1,0 +1,2 @@
+import { WeekLayer } from 'cn.lakeside.nativeweeks'
+export function updateWeekLayer(data: string) { const activity=UTSAndroid.getUniActivity(); if(activity!=null) WeekLayer.update(activity, data) }

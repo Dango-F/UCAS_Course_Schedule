@@ -63,7 +63,13 @@ async function main() {
       throw new Error('Timed out: ' + expression);
     };
     const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
-    const ready = mode => waitFor(`document.querySelectorAll('[data-calendar-panel="ready"]').length === 5 && [...document.querySelectorAll('[data-calendar-panel="ready"]')].every(p => p.querySelector('[data-calendar-view="active"] .${mode === 'grid' ? 'week-content' : 'week-list-content'}'))`);
+    const ready = mode => waitFor(`(() => {
+      const root = document.querySelector('#calendar-native-root');
+      const week = Number(root.dataset.currentWeek);
+      const pages = [...root.querySelectorAll('[data-calendar-panel="ready"]')];
+      return pages.length <= 6 && [-2,-1,0,1,2].every(offset => pages.some(p =>
+        Number(p.dataset.week) === week + offset && p.querySelector('[data-calendar-view="active"] .${mode === 'grid' ? 'week-content' : 'week-list-content'}')));
+    })()`);
     const week = () => evaluate("Number(document.querySelector('.week-select').textContent.match(/\\d+/)[0])");
     const screenshot = async name => {
       const shot = await send('Page.captureScreenshot', { format: 'png' });

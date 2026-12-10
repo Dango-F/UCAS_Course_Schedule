@@ -1,23 +1,19 @@
-import { chinaDate, dateAt, teachingWeek, tilesForWeek, type Schedule, type Tile } from './schedule'
+import { chinaDate, clockMinutes, compareTileTime, dateAt, teachingWeek, tileTime, tilesForWeek, type Schedule, type Tile } from './schedule'
 
 export type DatedTile = Tile & { actualDate: string }
 
-const CLOCK_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
-
-function timestampAt(schedule: Schedule, date: string, section: number, edge: 'start' | 'end'): number | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
-  const time = schedule.periods.find(period => period.section === section)?.[edge]
-  if (!time || !CLOCK_TIME.test(time)) return null
+function timestampAt(date: string, time: string | undefined): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || clockMinutes(time) === undefined) return null
   const timestamp = Date.parse(`${date}T${time}:00+08:00`)
   return Number.isFinite(timestamp) ? timestamp : null
 }
 
 export function tileStartTimestamp(schedule: Schedule, tile: Tile, date: string): number | null {
-  return timestampAt(schedule, date, tile.start, 'start')
+  return timestampAt(date, tileTime(schedule.periods, tile).start)
 }
 
 export function tileEndTimestamp(schedule: Schedule, tile: Tile, date: string): number | null {
-  return timestampAt(schedule, date, tile.end, 'end')
+  return timestampAt(date, tileTime(schedule.periods, tile).end)
 }
 
 export function tilesForDate(schedule: Schedule, date: string): DatedTile[] {
@@ -29,7 +25,7 @@ export function tilesForDate(schedule: Schedule, date: string): DatedTile[] {
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay() || 7
   return tilesForWeek(schedule, week)
     .filter(tile => tile.meeting.day === weekday)
-    .sort((a, b) => a.start - b.start)
+    .sort((a, b) => compareTileTime(schedule.periods, a, b))
     .map(tile => ({ ...tile, actualDate: date }))
 }
 
@@ -47,7 +43,7 @@ export function nextUpcomingTile(schedule: Schedule, now: Date): DatedTile | nul
   if (firstWeek > schedule.semester.weeks) return null
 
   for (let week = firstWeek; week <= schedule.semester.weeks; week += 1) {
-    const candidates = tilesForWeek(schedule, week).sort((a, b) => a.meeting.day - b.meeting.day || a.start - b.start)
+    const candidates = tilesForWeek(schedule, week).sort((a, b) => a.meeting.day - b.meeting.day || compareTileTime(schedule.periods, a, b))
     for (const tile of candidates) {
       const actualDate = chinaDate(dateAt(schedule.semester.monday, week, tile.meeting.day))
       const start = tileStartTimestamp(schedule, tile, actualDate)

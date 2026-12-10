@@ -49,7 +49,7 @@ export function boundWeekPosition(position, last) {
   return position < 0 ? -rubber(-position) : position > last ? last + rubber(position - last) : position
 }
 
-export function createStableWeekController(root, initialConfig, notify, editSlot) {
+export function createStableWeekController(root, initialConfig, notify, editSlot, onWeekSettled, prepareGridAdd) {
   const track = root.querySelector('.week-track')
   if (!track) return { destroy() {}, configure() {} }
   const quiet = root.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -62,12 +62,13 @@ export function createStableWeekController(root, initialConfig, notify, editSlot
   let listeningForMoves = false
   let settling = false
   let releaseAnimation = null
+  let pendingRelease = null
   let timer = 0
   let generation = 0
   let started = 0
   let duration = 0
   let suppressedUntil = 0
-  const grid = editSlot ? createGridGesture(root, cancel, editSlot) : null
+  const grid = editSlot ? createGridGesture(root, cancel, editSlot, prepareGridAdd) : null
   let mouseEditing = false
   let destroyed = false
   let preparedPanels = []
@@ -127,7 +128,16 @@ export function createStableWeekController(root, initialConfig, notify, editSlot
   function report() {
     if (reported === destination) return
     reported = destination
-    notify({ week: destination + 1, revision: config.revision })
+    const week = destination + 1
+    if (onWeekSettled && settling && duration) {
+      pendingRelease = { week, token: generation, duration }
+      notify({ week, revision: config.revision, release: pendingRelease })
+    } else notify({ week, revision: config.revision })
+  }
+  function resumePreparation() {
+    if (!pendingRelease) return
+    onWeekSettled(pendingRelease)
+    pendingRelease = null
   }
   function finish(token) {
     if (destroyed || !settling || token !== generation) return
@@ -135,7 +145,7 @@ export function createStableWeekController(root, initialConfig, notify, editSlot
     paint(destination)
     root.setAttribute('data-motion-phase', 'idle')
     resetOffscreenScroll()
-    // The target was already reported at release; completion is visual only.
+    resumePreparation()
   }
   function settle(target, trackVelocity = 0) {
     stop()
@@ -210,7 +220,11 @@ export function createStableWeekController(root, initialConfig, notify, editSlot
     if (!gesture.axis) {
       if (distance < 3) return
       gesture.axis = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical'
-      if (gesture.axis === 'horizontal') resetOffscreenScroll()
+      if (gesture.axis === 'horizontal') {
+        resetOffscreenScroll()
+        // A second swipe can need the forward buffer before the old release ends.
+        resumePreparation()
+      }
     }
     if (gesture.axis !== 'horizontal') {
       // After the grid hold is cancelled, a vertical swipe belongs entirely to
@@ -228,8 +242,10 @@ export function createStableWeekController(root, initialConfig, notify, editSlot
     const raw = gesture.base - dx / width
     // A slow bridge must never let an interrupted gesture expose an empty slot.
     const bounded = boundWeekPosition(raw, config.maxWeek - 1)
-    const min = preparedMin > 0 ? preparedMin : -0.5
-    const max = preparedMax < config.maxWeek - 1 ? preparedMax : config.maxWeek - 0.5
+    const first = Math.max(preparedMin, reported - 2)
+    const last = Math.min(preparedMax, reported + 2)
+    const min = first > 0 ? first : -0.5
+    const max = last < config.maxWeek - 1 ? last : config.maxWeek - 0.5
     paint(Math.max(min, Math.min(max, bounded)))
     // The rubber band and prepared-panel bounds can move less than the finger.
     // Measure the displayed track using input timestamps, independent of frame rate.
@@ -255,13 +271,16 @@ export function createStableWeekController(root, initialConfig, notify, editSlot
     const value = gesture
     gesture = null
     if (value.axis !== 'horizontal') {
+      // A second, stationary touch on a settled course is a new tap. Keep
+      // suppressing the compatibility click belonging to the swipe itself.
+      if (!value.axis && !value.interrupted && event.target?.closest?.('.course-tile, .course-card')) suppressedUntil = 0
       if (value.interrupted) settle(value.resume)
       else root.setAttribute('data-motion-phase', 'idle')
       return
     }
     suppressedUntil = now() + 360
     const velocity = now() - value.lastTime > 90 ? 0 : value.velocity
-    const target = Math.max(preparedMin, Math.min(preparedMax, settleWeek(position, velocity, config.maxWeek)))
+    const target = Math.max(preparedMin, reported - 2, Math.min(preparedMax, reported + 2, settleWeek(position, velocity, config.maxWeek)))
     const age = Math.max(0, (event.timeStamp ?? now()) - value.sampleTime)
     // Let a stopped finger lose its momentum before the existing 90 ms hold cutoff.
     const retained = Math.max(0, Math.min(1, (90 - age) / 58))
@@ -287,6 +306,7 @@ export function createStableWeekController(root, initialConfig, notify, editSlot
   function configure(next) {
     if (destroyed || next.revision === config.revision) return
     stop()
+    resumePreparation()
     gesture = null
     grid?.reset()
     config = next
@@ -307,6 +327,7 @@ export function createStableWeekController(root, initialConfig, notify, editSlot
     root.setAttribute('data-motion-phase', 'idle')
     resetOffscreenScroll()
     report()
+    resumePreparation()
   })
   resizeObserver?.observe(root)
   refreshPreparedPanels()

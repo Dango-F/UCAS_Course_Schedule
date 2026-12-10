@@ -23,11 +23,11 @@
 
     <template v-else>
       <view class="detail-slot" aria-label="选中的上课安排">
-        <view class="detail-slot-heading"><text>第 {{ week }} 周 · {{ courseDays[tile.meeting.day - 1] }}{{ tile.meeting.kind ? ' · ' + meetingKindLabels[tile.meeting.kind] : '' }}</text><text class="number">{{ meetingTimeLabel(schedule.periods, tile.meeting.sections) }}</text></view>
-        <view class="detail-meta-row"><AppIcon name="pin" :size="17"/><text>{{ tile.meeting.location || '地点待确认' }}</text><text class="detail-slot-sections">第 {{ compactNumbers(tile.meeting.sections) }} 节</text></view>
+        <view class="detail-slot-heading"><text>第 {{ week }} 周 · {{ courseDays[tile.meeting.day - 1] }}{{ tile.meeting.kind ? ' · ' + meetingKindLabels[tile.meeting.kind] : '' }}</text><text class="number">{{ meetingTimeLabel(schedule.periods, tile.meeting.sections, tile.meeting.time) }}</text></view>
+        <view class="detail-meta-row"><AppIcon name="pin" :size="17"/><text>{{ tile.meeting.location || '地点待确认' }}</text><text v-if="!tile.meeting.time" class="detail-slot-sections">{{ meetingSectionLabel(tile.meeting) }}</text></view>
         <view class="detail-meta-row"><AppIcon name="person" :size="17"/><text>{{ tile.course.teacher || '教师待确认' }}</text></view>
         <view v-if="tile.meeting.note" class="detail-note"><text>备注</text><text>{{ tile.meeting.note }}</text></view>
-        <button v-if="tile.meeting.weeks.includes(week)" class="detail-week-edit" role="button" tabindex="0" @click="$emit('edit', 'week')">仅改第 {{ week }} 周 <AppIcon name="right" :size="14" color="#527da8" /></button>
+        <button v-if="tile.meeting.weeks.includes(week)" class="detail-week-edit" role="button" tabindex="0" @click="$emit('edit', 'week')">仅修改当前周 <AppIcon name="right" :size="14" color="#527da8" /></button>
       </view>
 
       <view class="detail-actions" role="group" aria-label="课程操作">
@@ -51,7 +51,7 @@
       <view class="detail-meetings-heading"><text class="detail-section-title">全部时段 <text class="detail-count">{{ meetings.length }} 组</text></text><button class="detail-week-edit" role="button" tabindex="0" @click="$emit('weeks')">查看教学周<AppIcon name="right" :size="14" color="#527da8" /></button></view>
       <view class="detail-meetings">
         <view v-for="meeting in meetings" :key="meeting.id" class="meeting-card" :class="{ 'meeting-current': meeting.id === tile.meeting.id }">
-          <view class="meeting-top"><text><template v-if="meeting.kind">{{ meetingKindLabels[meeting.kind] }} · </template>{{ courseDays[meeting.day - 1] }} · 第 {{ compactNumbers(meeting.sections) }} 节</text><text class="number">{{ meetingTimeLabel(schedule.periods, meeting.sections) }}</text></view>
+          <view class="meeting-top"><text><template v-if="meeting.kind">{{ meetingKindLabels[meeting.kind] }} · </template>{{ courseDays[meeting.day - 1] }} · {{ meetingSectionLabel(meeting) }}</text><text class="number">{{ meetingTimeLabel(schedule.periods, meeting.sections, meeting.time) }}</text></view>
           <text class="meeting-meta">第 {{ compactNumbers(meeting.weeks) }} 周{{ meeting.location ? ' · ' + meeting.location : '' }}</text>
           <text v-if="meeting.teacher || meeting.note" class="meeting-extra">{{ [meeting.teacher, meeting.note].filter(Boolean).join(' · ') }}</text>
         </view>
@@ -64,12 +64,14 @@
 import { computed, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { courseDays, type CourseDeleteScope, type CourseEditScope } from '../domain/course-edit'
-import { meetingKindLabels, compactNumbers, meetingTimeLabel, type Schedule, type Tile } from '../domain/schedule'
+import { meetingKindLabels, compactNumbers, meetingSectionLabel, meetingTimeLabel, meetingsForCourse, type Schedule, type Tile } from '../domain/schedule'
 
 const props = defineProps<{ tile: Tile; schedule: Schedule; week: number; demo: boolean; error: string }>()
 defineEmits<{ edit: [scope: CourseEditScope]; delete: [scope: CourseDeleteScope]; weeks: [] }>()
 const action = ref<'none' | 'copy' | 'delete'>('none')
 const deleteScope = ref<CourseDeleteScope>('week')
+function resetActions() { action.value = 'none'; deleteScope.value = 'week' }
+defineExpose({ resetActions })
 watch(() => [props.tile.id, props.week], () => { action.value = 'none' })
 const course = computed(() => props.schedule.courses.find(item => item.id === props.tile.course.id) || props.tile.course)
 const courseFacts = computed(() => [
@@ -77,12 +79,11 @@ const courseFacts = computed(() => [
   course.value.credits === undefined ? '' : `${course.value.credits} 学分`,
   course.value.exam,
 ].filter(Boolean).join(' · '))
-const meetings = computed(() => props.schedule.meetings.filter(item => item.courseId === course.value.id)
-  .sort((a, b) => a.day - b.day || Math.min(...a.sections) - Math.min(...b.sections)))
+const meetings = computed(() => meetingsForCourse(props.schedule, course.value.id))
 const deleteOptions = computed(() => {
   const { meeting } = props.tile
   const options: Array<{ scope: CourseDeleteScope; label: string; description: string }> = []
-  if (meeting.weeks.includes(props.week)) options.push({ scope: 'week', label: `仅第 ${props.week} 周这次`, description: `${courseDays[meeting.day - 1]} · 第 ${compactNumbers(meeting.sections)} 节` })
+  if (meeting.weeks.includes(props.week)) options.push({ scope: 'week', label: `仅第 ${props.week} 周这次`, description: `${courseDays[meeting.day - 1]} · ${meeting.time ? meetingTimeLabel(props.schedule.periods, [], meeting.time) : meetingSectionLabel(meeting)}` })
   options.push({ scope: 'meeting', label: '整个上课时段', description: `${courseDays[meeting.day - 1]} · 第 ${compactNumbers(meeting.weeks)} 周` })
   options.push({ scope: 'course', label: '整门课程', description: `删除这门课的全部 ${meetings.value.length} 组时段` })
   return options
@@ -96,8 +97,8 @@ function copy(full: boolean) {
   if (full) {
     if (courseFacts.value) lines.push(courseFacts.value)
     for (const meeting of meetings.value) {
-      const timing = `${courseDays[meeting.day - 1]} · 第 ${compactNumbers(meeting.weeks)} 周 · 第 ${compactNumbers(meeting.sections)} 节`
-      lines.push([meeting.kind && meetingKindLabels[meeting.kind], timing, meetingTimeLabel(props.schedule.periods, meeting.sections), meeting.location, meeting.teacher || course.value.teacher, meeting.note].filter(Boolean).join(' · '))
+      const timing = `${courseDays[meeting.day - 1]} · 第 ${compactNumbers(meeting.weeks)} 周 · ${meetingSectionLabel(meeting)}`
+      lines.push([meeting.kind && meetingKindLabels[meeting.kind], timing, meetingTimeLabel(props.schedule.periods, meeting.sections, meeting.time), meeting.location, meeting.teacher || course.value.teacher, meeting.note].filter(Boolean).join(' · '))
     }
   }
   uni.setClipboardData({ data: lines.join('\n'), showToast: false,

@@ -1,0 +1,9 @@
+{
+  "id": "lakeside-native-glass",
+  "displayName": "湖畔原生液态玻璃导航",
+  "version": "1.0.0",
+  "description": "Android LiquidGlassTabBar based on QWEA0 Liquid Glass Android v2.0.11",
+  "engines": { "HBuilderX": "^5.24.0" },
+  "dcloudext": { "type": "uts" },
+  "uni_modules": { "dependencies": [], "encrypt": [] }
+}

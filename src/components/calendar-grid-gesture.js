@@ -4,7 +4,7 @@ export const GRID_HOLD_SLOP = 5
 
 // Runs in the same WebView as the week pager. Only a confirmed slot crosses
 // the renderjs bridge. Until the hold timer fires, normal scrolling wins.
-export function createGridGesture(root, onHold, submit) {
+export function createGridGesture(root, onHold, submit, prepareEmpty) {
   let press, selection, timer, ignoreClicksUntil = 0
   let scrollFrame = 0, scrollSpeed = 0, lastScrollTime = 0, scrollRemainder = 0
   const bound = (value, low, high) => Math.max(low, Math.min(high, value))
@@ -25,11 +25,12 @@ export function createGridGesture(root, onHold, submit) {
     const x = point.clientX - bounds.left
     const y = point.clientY - bounds.top
     if (!snap && (x < 0 || x >= bounds.width || y < 0 || y >= bounds.height)) return null
+    const leading = Number(area.parentElement.dataset.gridLeading) || 0
     const rows = area.parentElement.querySelectorAll('[data-section]')
     let nearest = null, distance = Infinity
     for (const row of rows) {
       const section = Number(row.dataset.section)
-      const offset = y - calendarRowTop(section)
+      const offset = y - leading - calendarRowTop(section)
       if (!snap && (offset < 0 || offset >= CALENDAR_ROW_HEIGHT)) continue
       const d = Math.abs(offset - CALENDAR_ROW_HEIGHT / 2)
       if (d < distance) { distance = d; nearest = section }
@@ -39,7 +40,7 @@ export function createGridGesture(root, onHold, submit) {
   function paint() {
     const { view, slot } = selection
     view.style.left = 'calc(' + (slot.day - 1) * 100 / 7 + '% + 1px)'
-    view.style.top = calendarRowTop(slot.start) + 2 + 'px'
+    view.style.top = (Number(selection.area.parentElement.dataset.gridLeading) || 0) + calendarRowTop(slot.start) + 2 + 'px'
     view.style.height = calendarRowTop(slot.end) - calendarRowTop(slot.start) + CALENDAR_ROW_HEIGHT - 4 + 'px'
     const caption = view.querySelector('.grid-drag-caption')
     if (caption) caption.textContent = slot.start === slot.end ? '第' + slot.start + '节' : slot.start + '–' + slot.end + '节'
@@ -67,17 +68,27 @@ export function createGridGesture(root, onHold, submit) {
     s.view.append(top, edit, bottom)
     paint()
   }
+  function clockTile(target) {
+    const card = target.closest('.clock-slot[data-grid-tiles]')
+    return card ? JSON.parse(card.dataset.gridTiles)[0] : undefined
+  }
   function activate() {
     const { body, target, x, y } = press
     const area = body.querySelector('.course-layer')
     if (!area?.isConnected || !target.isConnected) { reset(); return }
+    const timed = clockTile(target)
+    if (timed) {
+      press.clockSlot = { week: Number(body.closest('.week-content').dataset.week), day: timed.day, start: 0, end: 0, tileId: timed.id }
+      onHold?.()
+      return
+    }
     const hit = cell(area, { clientX: x, clientY: y }, false)
     if (!hit) { reset(); return }
     const card = target.closest('[data-grid-tiles]')
     const candidates = card ? JSON.parse(card.dataset.gridTiles).filter(t => t.start <= hit.section && t.end >= hit.section) : []
     press.area = area
     press.hit = hit
-    onHold()
+    onHold?.()
     const view = document.createElement('div')
     view.className = 'grid-drag-selection'
     area.appendChild(view)
@@ -92,6 +103,7 @@ export function createGridGesture(root, onHold, submit) {
       showSlot(candidates[0])
       press.action = candidates.length ? 'body' : 'range'
       press.original = { ...selection.slot }
+      if (!candidates.length) prepareEmpty?.()
     }
   }
   function start(event, point) {
@@ -149,6 +161,7 @@ export function createGridGesture(root, onHold, submit) {
   }
   function move(point) {
     if (!press) return false
+    if (press.clockSlot) return true
     if (!selection) {
       if (Math.max(Math.abs(point.clientX - press.x), Math.abs(point.clientY - press.y)) >= GRID_HOLD_SLOP) reset()
       return false
@@ -172,6 +185,13 @@ export function createGridGesture(root, onHold, submit) {
   }
   function finish() {
     stopScrolling()
+    if (press?.clockSlot) {
+      const slot = press.clockSlot
+      ignoreClicksUntil = Date.now() + 450
+      reset()
+      submit(slot)
+      return true
+    }
     if (!selection || !press) { clearTimeout(timer); press = null; return false }
     ignoreClicksUntil = Date.now() + 450
     if (press.action.startsWith('pick-')) {
