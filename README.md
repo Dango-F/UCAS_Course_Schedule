@@ -10,60 +10,44 @@
 - 从旧正式包升级时可以直接覆盖安装，保留已保存的课表。并行测试 APK 使用独立包名，课表数据各自保存。
 - 在「设置 → 关于湖畔课表」手动检查更新。应用也会在每天首次联网打开或回到前台时检查 GitHub，提示后可查看更新内容、前往下载、明天提醒或跳过该版本。访问 GitHub 较慢时，可使用代理。
 
-## 界面预览
+## WakeUp 版真机预览
 
-以课表为主界面，让玻璃导航悬浮在课程内容之上。通透度与交互效果可在设置中直接预览。
+默认使用 LiquidGlassView。下方为 WakeUp 正式包的真机课表和外观设置。
 
 <p align="center">
-  <img src="docs/preview/timetable-liquid-glass.png" width="300" alt="周课表与悬浮液态玻璃导航" />
-  <img src="docs/preview/appearance-liquid-glass.png" width="300" alt="外观与交互设置：玻璃通透度及交互预览" />
+  <img src="docs/preview/wakeup-native-timetable.jpg" width="300" alt="WakeUp 版周课表与 LiquidGlassView 导航" />
+  <img src="docs/preview/wakeup-native-appearance.png" width="300" alt="原生玻璃已选中，模糊量和染色强度可分别调节" />
 </p>
 
-以上是 H5 示例课表和 CSS 玻璃预览，Android 原生玻璃以手机上的效果为准。
+## 主要功能
+
+- **周课表与排列视图**。在网格中左右滑动、点箭头或用周次菜单翻周。点周次旁的图标可切换按天排列的课程列表。冲突课程在同一卡片中上下分区，短卡片优先显示课程名称和地点。常规课按左侧节次阅读，补课、临时课程、会议、活动和自定义时段会显示起止时间。
+- **今日课程**。按当天安排查看课程、上课状态和接下来的一节课。完成当天课程后显示结束状态。
+- **课程详情与编辑**。查看周次、节次、起止时间、教室、教师和考核。可以复制课名或完整信息，编辑整门课或仅修改当前周，按本次、整组时段或整门课删除。
+- **课程时段与调课**。支持多时段、单双周和自定义时间滚轮。复制时段或新增时段时可沿用已填教室。长按课程可移动本次课或调整节次，保存前可对照调整前后的信息。
+- **临时安排**。长按课表空白格添加补课、临时课程、会议或活动，拖动可连选多节。补课会关联到原课程。
+- **教务导入与离线课表**。在 App 内登录 SEP，读取选修课程或个人课表，核对后保存或放弃重读。首次启动可以查看示例课表，正式课表保存在本机，断网后仍可查看。
+- **学期和课表显示**。在「学期与导入」中点编辑，可调整第一教学周的周一、教学周总数。在「课表显示」可控制卡片上的任课教师、考核方式和节次。
+- **原生玻璃与动效**。默认开启 LiquidGlassView，可分开调模糊量、染色强度，也支持 CSS 模式和普通导航。底栏可固定显示或自动隐藏，设置中可开启减少动画。
+- **桌面小组件**。今日课表宽松版可滚动查看当天课程，紧凑版突出当前和接下来的课程。可选择显示教师、地点及节次，并调整共享的背景不透明度。到上下课时间自动刷新，点课程可打开对应日期。
+- **应用内更新**。每天首次联网打开或回到前台时检查正式版本，也可手动检查，选择前往下载、明天提醒或跳过版本。
 
 ## 液态玻璃
 
 底部导航默认开启原生 **LiquidGlassView**，折射正在显示的课表，保留边缘高光和选中滑块。可在「设置 → 外观与交互」分别调节模糊量和染色强度，默认 **1%** 和 **7%**，两项均可单独恢复默认。
 
-| 静止状态 | 按压状态 |
-| --- | --- |
-| <img src="docs/preview/liquid-glass-idle.png" width="420" alt="液态玻璃导航静止状态：透明胶囊与课程背景" /> | <img src="docs/preview/liquid-glass-pressed.png" width="420" alt="液态玻璃导航按压状态：滑块形变与高光" /> |
-
 也可改用 CSS 实现，玻璃通透度默认 75%。CSS 方案支持流动、跃动、跃动峰值抬升、滑块光影和 Q 弹动画，默认流动，滑块光影和 Q 弹关闭。旧 Android 设备可使用 CSS 玻璃。可关闭液态玻璃以使用普通导航栏，也可开启「减少动画」。
 
-<p align="center">
-  <img src="docs/preview/liquid-glass-preview.png" width="500" alt="液态玻璃在蓝、绿、紫课程背景上的折射与透色效果" />
-</p>
-
-这些截图展示 CSS 玻璃在不同背景和按压状态下的效果。实现说明见 [液态玻璃导航](docs/liquid-glass-navigation.md)，第三方来源与许可见文末。
+实现说明见 [液态玻璃导航](docs/liquid-glass-navigation.md)，第三方来源与许可见文末。
 
 ## 桌面小组件预览
 
-两种组件适合不同的查看方式：详细版展示当天课表，简洁版突出当前和接下来的课程。彩色课程区域、起止时间、地点、教师与状态灯帮助快速判断上课安排。
+在「设置 → 桌面小组件」可预览并添加两种组件。紧凑版的一行、两行分别最多容纳两堂、四堂课程，实际布局随桌面和组件尺寸调整。
 
-| 今日课表 · 详细版 | 当前课程 · 简洁版 |
-| --- | --- |
-| <img src="docs/preview/widget-detailed.png" width="350" alt="详细版小组件样式示意：今日课程、起止时间及课程状态" /> | <img src="docs/preview/widget-compact.png" width="350" alt="简洁版小组件一行样式示意：最多两堂课程" /><br /><br /><img src="docs/preview/widget-compact-expanded.png" width="350" alt="简洁版小组件两行样式示意：最多四堂课程" /> |
-
-这些图片截取自 App 设置页中的样式示意，**不是 Android 桌面真机截图**。真实桌面组件由 Kotlin / RemoteViews 渲染，尺寸与可见内容随桌面和组件高度调整。简洁版的一行、两行指桌面占格高度。
-
-<details>
-  <summary>查看 App 内的小组件管理页面</summary>
-  <p align="center">
-    <img src="docs/preview/widget-settings.png" width="300" alt="桌面小组件设置页：添加详细版、简洁版和样式示意" />
-  </p>
-</details>
-
-## 功能
-
-- **周课表与排列视图**。左右滑动、点箭头或从周次菜单跳转；点周次旁的图标可切换网格和按天排列的课程列表。冲突卡片上下显示课程。常规课程按左侧节次阅读，临时安排和自定义时段在卡片内显示起止时间，空间不足时优先保留课名、地点和必要的时间。
-- **今日课程**。查看当天课程、当前上课状态和下一节课。课程结束后显示当天已结束。
-- **课程编辑**。点课程卡片查看周次、节次、时间、教室、教师和考核。可以编辑整门课或仅修改当前周，复制课名或完整信息，按本次、整组时段或整门课删除。
-- **上课时段与自定义时间**。支持多个时段、复制时段、按单双周排课、独立设置地点和教师。新增时段预填当前地点，起止时间可通过滚轮选择。
-- **新增与调整安排**。长按空白格添加补课、临时课程、会议或活动，拖动可连选多节。长按课程可移课、调整节次，保存前对照调整前后的时间和地点。
-- **教务导入与离线课表**。在 App 内登录 SEP，从选修课程或个人课表读取。预览结果后保存或放弃重读，确认前保留现有课表。
-- **学期与显示设置**。点「编辑」后可通过日历修改第一教学周周一，调整教学周总数。也可按需显示教师、考核方式和节次。
-- **桌面小组件**。宽松版显示今日课表，紧凑版显示当前和接下来的课程。可配置教师、地点和背景不透明度，在上下课时间自动刷新，点课程可回到对应课表。
+<p align="center">
+  <img src="docs/preview/wakeup-native-widget-detailed.png" width="300" alt="WakeUp 版应用内的今日课表宽松版组件预览" />
+  <img src="docs/preview/wakeup-native-widget-compact.png" width="300" alt="WakeUp 版应用内的紧凑版一行与两行组件预览" />
+</p>
 
 首次启动使用示例课表，示例课程和学期的编辑仅在本次运行中生效。真实课表确认保存后存储在当前设备，关闭应用或断网后仍可查看。
 
@@ -110,6 +94,8 @@ npm run dev:h5
 6. GitHub 正式 Release 的标签使用 `v<versionName>`，上传正式 APK 和 `update.json`。配置中的 `versionCode`、`versionName`、`apk`、`sha256` 分别对应安装包内部版本码、版本名、资产文件名和 SHA-256。版本码须高于前一个正式版本。
 
 `npm run build:app` 生成 App 资源。正式 APK 由 HBuilderX 生成，并应检查 ViewPager2、原生玻璃、小组件 Provider、签名和版本信息。历史正式包验证方法见 [Android 正式包说明](docs/android-widget-release.md)。
+
+重新编译 LiquidGlassView 的 AAR 时，保持其打包清单的 `minSdkVersion` 为 23。应用通过 `NativeGlassHost.isSupported()` 只在 API 33 及以上创建玻璃视图，旧系统使用 CSS 玻璃。
 
 主工程位于仓库根目录。另两套可维护源码位于 [`Lakeside-ViewPager2`](dist/release/native-week-pagers/projects/Lakeside-ViewPager2) 和 [`Lakeside-HorizontalPager`](dist/release/native-week-pagers/projects/Lakeside-HorizontalPager)。应用图标和开屏资源分别保存在各工程的 `unpackage/res/icons`、`unpackage/res/splash`。
 
