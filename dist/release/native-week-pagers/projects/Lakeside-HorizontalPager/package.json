@@ -1,6 +1,6 @@
 {
   "name": "lakeside-schedule",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "scripts": {
     "dev": "uni --host 127.0.0.1 --port 8080",

@@ -28,7 +28,7 @@
 
 公开实现表明，“已选课程”列表会给出周次、`周二(7-8)` 形式的节次及地点，并可能以三列续行表示一门课程的多组安排。当前解析器会读取所有续行，不只读取第一组；匹配关系、列位置与当前教务 HTML 结构仍须真实核对。
 
-- https://github.com/Windy810/ucas_course_to_wakeup
+- [国科大教务课表导入参考实现](https://api.github.com/repositories/529478835)
 - https://github.com/LinHeLurking/Sep_Calendar
 - https://uniapp.dcloud.net.cn/component/web-view.html
 

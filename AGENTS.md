@@ -5,7 +5,7 @@
 | 版本 | 源码目录 |
 | --- | --- |
 | 主版 | `.` |
-| 湖畔 WakeUp 版 | `dist/release/native-week-pagers/projects/Lakeside-ViewPager2` |
+| ViewPager2 版 | `dist/release/native-week-pagers/projects/Lakeside-ViewPager2` |
 | 湖畔上课版 | `dist/release/native-week-pagers/projects/Lakeside-HorizontalPager` |
 
 修改前先查看三个版本中的对应实现。共用改动逐份同步，涉及周课表原生分页时，分别在两个版本的 ViewPager2 和 HorizontalPager 实现中适配相同行为。保留各工程已有的版本专属实现和配置，避免整目录覆盖。

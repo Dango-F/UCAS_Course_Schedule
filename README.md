@@ -1,6 +1,6 @@
 # 湖畔课表
 
-面向中国科学院大学研究生的非官方课表应用。用校内教务课表安排一周，也可以添加补课、临时课程、会议和活动。正式 APK 使用湖畔 WakeUp 版的 Android ViewPager2 原生周分页，支持桌面小组件和原生液态玻璃导航。
+面向中国科学院大学研究生的非官方课表应用。用校内教务课表安排一周，也可以添加补课、临时课程、会议和活动。正式 APK 采用 Android ViewPager2 原生周分页，支持桌面小组件和原生液态玻璃导航。
 
 目前仅适配 Android 手机，暂未适配 iOS。H5 用于界面预览，不接入学校登录与原生小组件。项目未使用 uniCloud。
 
@@ -10,18 +10,18 @@
 - 从旧正式包升级时可以直接覆盖安装，保留已保存的课表。并行测试 APK 使用独立包名，课表数据各自保存。
 - 在「设置 → 关于湖畔课表」手动检查更新。应用也会在每天首次联网打开或回到前台时检查 GitHub，提示后可查看更新内容、前往下载、明天提醒或跳过该版本。访问 GitHub 较慢时，可使用代理。
 
-## WakeUp 版真机预览
+## 真机预览
 
-默认使用 LiquidGlassView。下方为 WakeUp 正式包的真机课表和外观设置。
+默认使用 LiquidGlassView。下方为 正式版的真机课表和外观设置。
 
 <p align="center">
-  <img src="docs/preview/wakeup-native-timetable.jpg" width="300" alt="WakeUp 版周课表与 LiquidGlassView 导航" />
-  <img src="docs/preview/wakeup-native-appearance.png" width="300" alt="原生玻璃已选中，模糊量和染色强度可分别调节" />
+  <img src="docs/preview/viewpager2-native-timetable.jpg" width="300" alt="周课表与 LiquidGlassView 导航" />
+  <img src="docs/preview/viewpager2-native-appearance.png" width="300" alt="原生玻璃已选中，模糊量和染色强度可分别调节" />
 </p>
 
 ## 主要功能
 
-- **周课表与排列视图**。在网格中左右滑动、点箭头或用周次菜单翻周。点周次旁的图标可切换按天排列的课程列表。冲突课程在同一卡片中上下分区，短卡片优先显示课程名称和地点。常规课按左侧节次阅读，补课、临时课程、会议、活动和自定义时段会显示起止时间。
+- **周课表与排列视图**。在网格中左右滑动、点箭头或用周次菜单翻周。点周次旁的图标可切换按天排列的课程列表。冲突课程在同一卡片中上下分区，短卡片优先显示课程名称和地点。网格卡片贴近格线，临时安排的顶部强调线沿圆角绘制。常规课按左侧节次阅读，补课、临时课程、会议、活动和自定义时段会显示起止时间。
 - **今日课程**。按当天安排查看课程、上课状态和接下来的一节课。完成当天课程后显示结束状态。
 - **课程详情与编辑**。查看周次、节次、起止时间、教室、教师和考核。可以复制课名或完整信息，编辑整门课或仅修改当前周，按本次、整组时段或整门课删除。
 - **课程时段与调课**。支持多时段、单双周和自定义时间滚轮。复制时段或新增时段时可沿用已填教室。长按课程可移动本次课或调整节次，保存前可对照调整前后的信息。
@@ -45,8 +45,8 @@
 在「设置 → 桌面小组件」可预览并添加两种组件。紧凑版的一行、两行分别最多容纳两堂、四堂课程，实际布局随桌面和组件尺寸调整。
 
 <p align="center">
-  <img src="docs/preview/wakeup-native-widget-detailed.png" width="300" alt="WakeUp 版应用内的今日课表宽松版组件预览" />
-  <img src="docs/preview/wakeup-native-widget-compact.png" width="300" alt="WakeUp 版应用内的紧凑版一行与两行组件预览" />
+  <img src="docs/preview/viewpager2-native-widget-detailed.png" width="300" alt="应用内的今日课表宽松版组件预览" />
+  <img src="docs/preview/viewpager2-native-widget-compact.png" width="300" alt="应用内的紧凑版一行与两行组件预览" />
 </p>
 
 首次启动使用示例课表，示例课程和学期的编辑仅在本次运行中生效。真实课表确认保存后存储在当前设备，关闭应用或断网后仍可查看。
@@ -90,7 +90,7 @@ npm run dev:h5
 2. 检查 `src/manifest.json` 中的 DCloud AppID、版本及发行配置，使用自己的账号与签名设置。
 3. 手机开启 USB 调试，连接电脑后选择“运行到手机或模拟器”。编译器与运行基座应保持兼容。
 4. 调试 Android 小组件时，需要包含 `lakeside-widget` UTS 插件的自定义基座。更新 Kotlin、Manifest 或原生资源后，应重新构建原生基座或 APK。
-5. 发布 WakeUp 版时，在 HBuilderX 中导入 [`Lakeside-ViewPager2`](dist/release/native-week-pagers/projects/Lakeside-ViewPager2)，选择「发行 → 原生 App → 云打包」。使用 Android 正式包、安心打包和与旧版相同的 DCloud 云端证书，正式包名为 `ucas.course.schedule`。
+5. 打包 ViewPager2 正式版时，在 HBuilderX 中导入 [`Lakeside-ViewPager2`](dist/release/native-week-pagers/projects/Lakeside-ViewPager2)，选择「发行 → 原生 App → 云打包」。使用 Android 正式包、安心打包和与旧版相同的 DCloud 云端证书，正式包名为 `ucas.course.schedule`。
 6. GitHub 正式 Release 的标签使用 `v<versionName>`，上传正式 APK 和 `update.json`。配置中的 `versionCode`、`versionName`、`apk`、`sha256` 分别对应安装包内部版本码、版本名、资产文件名和 SHA-256。版本码须高于前一个正式版本。
 
 `npm run build:app` 生成 App 资源。正式 APK 由 HBuilderX 生成，并应检查 ViewPager2、原生玻璃、小组件 Provider、签名和版本信息。历史正式包验证方法见 [Android 正式包说明](docs/android-widget-release.md)。

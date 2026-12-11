@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { CALENDAR_ROW_HEIGHT, calendarRowTop } from '../src/components/calendar-geometry.js'
 import { makeDemo } from '../src/data/demo'
 import { buildCourseEdit, createCourseDraft } from '../src/domain/course-edit'
 import { getWeekPanel } from '../src/domain/calendar-view'
@@ -23,6 +24,18 @@ it('stores exact times, preserves legacy sections, and rejects reversed times', 
   expect(schedule.meetings[0].sections).toEqual([1, 2])
   expect(schedule.meetings[schedule.meetings.length - 1]).toMatchObject({ sections: [], time: { start: '08:42', end: '09:00' } })
   expect(() => addMeeting(1, '14:20', '14:15')).toThrow('结束时间必须晚于开始时间')
+})
+
+it('leaves a slim inset inside the grid for both single and multi-period classes', () => {
+  const schedule = makeDemo('normal')
+  schedule.meetings.find(meeting => meeting.id === 'm6')!.sections = [5]
+  const cards = getWeekPanel(schedule, 1).gridByDay[0]
+  const multi = cards.find(card => card.tiles[0].meeting.id === 'm1')!
+  const single = cards.find(card => card.tiles[0].meeting.id === 'm6')!
+  expect(multi.top - calendarRowTop(1)).toBe(1)
+  expect(calendarRowTop(2) + CALENDAR_ROW_HEIGHT - (multi.top + multi.height)).toBe(1)
+  expect(single.top - calendarRowTop(5)).toBe(1)
+  expect(single.height).toBe(CALENDAR_ROW_HEIGHT - 2)
 })
 
 it('draws an overlapping appointment at its own minute range alongside the regular class', () => {

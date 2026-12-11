@@ -64,7 +64,7 @@ const displayColumns = computed(() => props.weekPanel.gridByDay.map((cards, dayI
   const content = gridCardContent(card, store.schedule.periods, store)
   const dragTiles = JSON.stringify(tiles.map(t => ({ id: t.id, name: t.course.name, start: t.start, end: t.end, day: t.meeting.day, time: t.meeting.time })))
   const style = { top: top + 'px', height: height + 'px',
-    paddingBlock: content.inset + 'px',
+    paddingBlock: `${content.inset + Number(content.kindAccent)}px ${content.inset}px`,
     '--tile-title-size': content.titleSize + 'px', '--tile-title-pitch': content.titlePitch + 'px',
     left: lanes > 1 ? `calc(${lane * 100 / lanes}% + 1px)` : undefined,
     right: lanes > 1 ? `calc(${(lanes - lane - 1) * 100 / lanes}% + 1px)` : undefined }
@@ -101,7 +101,7 @@ const displayColumns = computed(() => props.weekPanel.gridByDay.map((cards, dayI
 .break-line { height:1px; flex:1; background:#f0f3f7; margin-right:4px; }
 .course-layer { position:absolute; left:38px; right:0; top:0; bottom:0; display:flex; pointer-events:none; }
 .course-column { flex:1; min-width:0; position:relative; }
-.course-tile { position:absolute; left:2px; right:2px; min-height:0; padding:0 2px; border-radius:7px; display:flex; flex-direction:column; text-align:center; overflow:hidden; pointer-events:auto; border:1px solid #fff6; }
+.course-tile { position:absolute; left:.4px; right:.4px; min-height:0; padding:0 2px; border-radius:7px; display:flex; flex-direction:column; text-align:center; overflow:hidden; pointer-events:auto; border:1px solid #fff6; }
 .course-tile.narrow-tile { padding-inline:1px; }
 .tile-block { flex:1; min-height:0; width:100%; display:flex; flex-direction:column; }
 .split-tile .tile-block:not(.has-footer) { justify-content:center; }
@@ -125,8 +125,7 @@ const displayColumns = computed(() => props.weekPanel.gridByDay.map((cards, dayI
 .empty-line { height:2px; width:37px; background:#d6e2ec; border-radius:2px; }.empty-line.short { width:25px; }
 .empty-title { font-size:19px; font-weight:600; }.empty-copy { font-size:12px; color:#8b9aaa; line-height:1.8; margin:12px 0 25px; }.empty-return-current { min-height:48px !important; padding:0 12px !important; border-radius:0 !important; background:transparent !important; color:#527DA8 !important; box-shadow:none !important; }.empty-demo { margin-top:10px; min-height:44px; color:#718096; font-size:12px; }
 
-@media (max-width:374px) { .course-tile { left:.4px; right:.4px; } }
-.course-tile.has-kind { border-top:2px solid currentColor; }
+.course-tile.has-kind::before { content:''; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 2px currentColor; pointer-events:none; }
 .empty-grid-intro { min-height:0; padding:12px; }
 .empty-grid-intro .empty-art { display:none; }
 .empty-grid-intro .empty-copy { margin:4px 0; }

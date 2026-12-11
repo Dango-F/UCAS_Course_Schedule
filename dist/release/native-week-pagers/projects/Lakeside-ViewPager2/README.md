@@ -1,4 +1,4 @@
-# 湖畔 WakeUp 版
+# 湖畔课表 · ViewPager2 原生分页
 
 正式 APK 使用此工程，Android 端采用 ViewPager2 原生周分页。
 

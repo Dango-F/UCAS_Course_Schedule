@@ -165,18 +165,19 @@ public final class WeekScene {
     private void card(JSONObject card, float offset, float col) throws JSONException {
         int first = card.getInt("start"), last = card.getInt("end"), conflict = card.optInt("conflictCount");
         int lane = card.optInt("lane"), lanes = card.optInt("lanes", 1);
-        float side = lanes > 1 ? 1 : width <= 374 ? .4f : 2;
+        float side = lanes > 1 ? 1 : .4f;
         float laneWidth = col / lanes;
         float x = 38 + (card.getInt("day") - 1) * col + lane * laneWidth + side;
-        float y = offset + (float) card.optDouble("top", row(first) + 3);
+        float y = offset + (float) card.optDouble("top", row(first) + 1);
         float w = laneWidth - 2 * side;
-        float h = (float) card.optDouble("height", row(last) + 60 - row(first) - 6);
+        float h = (float) card.optDouble("height", row(last) + 60 - row(first) - 2);
         float pad = lanes > 1 ? 2 : 3, left = x + pad, inner = Math.max(1, w - pad * 2);
         int fg = foreground(card.optString("color"));
-        box(x, y, w, h, 7, background(card.optString("color")));
-        outline(x, y, w, h, 7, conflict > 0 ? 0xffb18466 : 0x66ffffff, conflict > 0);
+        float radius = Math.min(7, Math.min(w, h) / 2);
+        box(x, y, w, h, radius, background(card.optString("color")));
+        outline(x, y, w, h, radius, conflict > 0 ? 0xffb18466 : 0x66ffffff, conflict > 0);
         boolean kind = card.optBoolean("kindAccent");
-        if (kind) box(x + 2, y, w - 4, 2, 0, fg);
+        if (kind && radius > 0) paintActivityAccent(x, y, w, h, radius, fg);
         if (card.optBoolean("degree")) box(x + 1, y + 4, 2, Math.max(0, Math.min(14, h - 5)), 2, tint(fg, .42f));
 
         JSONArray blocks = card.getJSONArray("blocks");
@@ -197,6 +198,18 @@ public final class WeekScene {
         }
         if (split) paintCardBlock(item(blocks, 1), left, top, inner, blockHeight, size, pitch, fg, true);
         button(card.getInt("action"), card.getString("label"), x, y, w, h);
+    }
+
+    private void paintActivityAccent(float x, float y, float w, float h, float radius, int color) {
+        float stroke = Math.min(2, radius);
+        float inset = stroke / 2;
+        canvas.save();
+        canvas.clipRect(x, y, x + w, y + radius);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(stroke);
+        box(x + inset, y + inset, w - stroke, h - stroke, radius - inset, color);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.restore();
     }
 
     private void paintCardBlock(JSONObject block, float x, float y, float width, float height,

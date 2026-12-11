@@ -184,6 +184,8 @@ public class WeekTouchTest {
                 .put("gridHeight", 914).put("gridLateTime", "23:00").put("cards", frames));
         WeekScene.Button regular = scene.buttons.stream().filter(b -> b.id == 20).findFirst().get();
         WeekScene.Button meeting = scene.buttons.stream().filter(b -> b.id == 21).findFirst().get();
+        assertEquals(1f, regular.y, 0.01f);
+        assertEquals(118f, regular.h, 0.01f);
         assertEquals(18f, meeting.y, 0.01f);
         assertEquals(38f, meeting.h, 0.01f);
         assertTrue(regular.x + regular.w < meeting.x);
@@ -206,10 +208,14 @@ public class WeekTouchTest {
         WeekScene.Label second = scene.labels.stream()
                 .filter(label -> label.text.equals(secondTitle) && label.x > 100).findFirst().get();
         assertEquals(1, first.lines);
-        assertTrue(first.y + first.h < 30 && second.y > 30 && second.y + second.h <= 57);
+        WeekScene.Button conflict = scene.buttons.stream().filter(button -> button.id == 23).findFirst().get();
+        assertEquals(1f, conflict.y, 0.01f);
+        assertEquals(58f, conflict.h, 0.01f);
+        assertTrue(first.y >= conflict.y && first.y + first.h < second.y);
+        assertTrue(second.y + second.h <= conflict.y + conflict.h);
         WeekScene.Label room = scene.labels.stream().filter(label -> label.text.equals("107")).findFirst().get();
         assertTrue(first.y < room.y && room.y + room.h < second.y);
-        assertTrue(scene.buttons.stream().anyMatch(button -> button.id == 23 && button.label.contains(secondTitle)));
+        assertTrue(conflict.label.contains(secondTitle));
     }
 
     @Test public void slowDragOutsideAnEditableCellStaysNative() throws Exception {

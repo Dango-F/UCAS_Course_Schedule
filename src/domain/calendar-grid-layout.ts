@@ -1,6 +1,8 @@
 import { CALENDAR_ROW_HEIGHT, calendarRowTop } from '../components/calendar-geometry.js'
 import { clockMinutes, layoutTiles, type Period, type Tile } from './schedule'
 
+const SECTION_CARD_INSET = 1
+
 type Group = ReturnType<typeof layoutTiles>[number]
 export type GridCard = {
   group: Group
@@ -47,8 +49,8 @@ export function layoutWeekGrid(groupsByDay: Group[][], periods: Period[]) {
     const timed = group.tiles.filter(tile => tile.meeting.time)
     const regular = timed.length ? layoutTiles(group.tiles.filter(tile => !tile.meeting.time)) : [group]
     const cards = regular.map(slot => ({
-      tiles: slot.tiles, top: calendarRowTop(slot.start) + 3,
-      height: calendarRowTop(slot.end) - calendarRowTop(slot.start) + CALENDAR_ROW_HEIGHT - 6,
+      tiles: slot.tiles, top: calendarRowTop(slot.start) + SECTION_CARD_INSET,
+      height: calendarRowTop(slot.end) - calendarRowTop(slot.start) + CALENDAR_ROW_HEIGHT - SECTION_CARD_INSET * 2,
     }))
     for (const tile of timed) {
       const time = tile.meeting.time!
