@@ -1,6 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     package="cn.lakeside.nativeglass">
-    <!-- NativeGlassHost never creates the library's views below Android 13. -->
-    <uses-sdk tools:overrideLibrary="com.example.liquidglass" />
+    <!-- The packaged AAR declares API 23 for installation. The host creates glass views on API 33 and up. -->
 </manifest>
