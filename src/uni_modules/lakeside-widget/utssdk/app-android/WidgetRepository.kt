@@ -11,8 +11,10 @@ import java.io.File
 internal class WidgetRepository(private val context: Context) {
     private val file = AtomicFile(File(context.filesDir, "lakeside-widget-v1.json"))
     private val prefs = context.getSharedPreferences("lakeside-widget-options-v1", Context.MODE_PRIVATE)
+    private fun readSnapshotJson() = file.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
+
     fun read(): Pair<WidgetSnapshot?, String> = synchronized(LOCK) {
-        try { WidgetSnapshot.parse(file.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }) to "valid" }
+        try { WidgetSnapshot.parse(readSnapshotJson()) to "valid" }
         catch (_: java.io.FileNotFoundException) { null to "missing" }
         catch (_: Exception) { null to "invalid" }
     }
@@ -105,6 +107,7 @@ internal class WidgetRepository(private val context: Context) {
             .put("availability", WidgetCapabilities.availability(context, kinds)).put("registeredKinds", JSONArray(kinds))
             .put("packageName", context.packageName).put("nativeVersion", WidgetCapabilities.API_VERSION).put("revision", snapshot?.revision ?: "")
             .put("courseRefreshNeedsPermission", WidgetCourseAlarm.needsPermission(context))
+            .put("widgetBackgroundGuide", WidgetBackgroundSettings.current().guide(context))
             .put("nextCourseRefresh", WidgetCourseAlarm.scheduledAt(context).takeIf { it > 0 }?.let { WidgetClock.format(it, "M月d日 HH:mm") } ?: "")
             .put("cacheState", status).put("instances", instances).toString()
     }

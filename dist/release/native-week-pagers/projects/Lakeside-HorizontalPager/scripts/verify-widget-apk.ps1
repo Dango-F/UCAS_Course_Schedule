@@ -3,6 +3,7 @@ param(
     [string]$JavaPath = 'java',
     [string]$ApkSignerJar = 'E:/HBuilderX/plugins/app-safe-pack/apksigner.jar',
     [string]$ExpectedSigner = '4c6e0458bbd1f045fac39cec61f21eb132e49f4260fa4e4af437d94f593bdfa7',
+    [string]$ExpectedPackageName = 'ucas.course.schedule',
     [switch]$CustomBase,
     [switch]$WriteUpdateManifest
 )
@@ -20,7 +21,7 @@ $widgetBadging = Invoke-WidgetAapt @('dump','badging',$widgetApk)
 $widgetManifest = Invoke-WidgetAapt @('dump','xmltree',$widgetApk,'--file','AndroidManifest.xml')
 $widgetResources = Invoke-WidgetAapt @('dump','resources',$widgetApk)
 $widgetChecks = [ordered]@{}
-$widgetChecks['packageName'] = $widgetBadging.Contains("package: name='ucas.course.schedule'")
+$widgetChecks['packageName'] = $widgetBadging.Contains("package: name='$ExpectedPackageName'")
 if ($WriteUpdateManifest) {
     if ($CustomBase) { throw 'An update manifest requires a signed release APK.' }
     $releaseApkName = [IO.Path]::GetFileName($widgetApk)

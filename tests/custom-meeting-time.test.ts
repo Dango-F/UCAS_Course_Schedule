@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { CALENDAR_ROW_HEIGHT, calendarRowTop } from '../src/components/calendar-geometry.js'
 import { makeDemo } from '../src/data/demo'
-import { buildCourseEdit, createCourseDraft } from '../src/domain/course-edit'
+import { buildCourseEdit, createCourseDraft, type MeetingRepeat } from '../src/domain/course-edit'
 import { getWeekPanel } from '../src/domain/calendar-view'
 import { prepareGridEdit } from '../src/domain/grid-edit'
 import { isSchedule } from '../src/domain/schedule'
@@ -17,6 +17,45 @@ function addMeeting(day: number, start: string, end: string) {
   draft.meetings[0].time = { start, end }
   return buildCourseEdit(edit.schedule, edit.target, 'course', draft)
 }
+
+function repeatingMeeting(startDay: number, repeat: MeetingRepeat, startWeek = 2) {
+  const source = makeDemo('normal')
+  source.semester.weeks = 4
+  const edit = prepareGridEdit(source, { week: startWeek, day: startDay, start: 1, end: 1 }, 'activity')
+  const draft = createCourseDraft(edit.schedule, edit.target, 'course')
+  draft.name = '活动短测'
+  draft.meetings[0].time = { start: '08:42', end: '09:00' }
+  const next = buildCourseEdit(edit.schedule, edit.target, 'course', draft, new Map([[edit.target.meetingId, repeat]]))
+  expect(isSchedule(JSON.parse(JSON.stringify(next)))).toBe(true)
+  const dates = buildWidgetSnapshot(next).occurrences
+    .filter(row => row.courseId === edit.target.courseId)
+    .map(row => row.date)
+  return { next, dates, target: edit.target }
+}
+
+it('adds daily activities from the chosen date through the current semester, with unique weekday slots', () => {
+  const { next, dates, target } = repeatingMeeting(5, { mode: 'daily' })
+  const slots = next.meetings.filter(meeting => meeting.courseId === target.courseId)
+  expect(slots).toHaveLength(7)
+  expect(new Set(slots.map(meeting => meeting.id)).size).toBe(7)
+  expect(dates).toHaveLength(17)
+  expect(dates[0]).toBe('2026-09-11')
+  expect(dates.at(-1)).toBe('2026-09-27')
+  expect(getWeekPanel(next, 2).tiles.filter(tile => tile.course.id === target.courseId).map(tile => tile.meeting.day)).toEqual([5, 6, 7])
+  const today = currentTileOnDate(next, '2026-09-12', new Date('2026-09-12T08:45:00+08:00'))
+  expect(today?.course.name).toBe('活动短测')
+})
+
+it('supports weekly multi-selection without backfilling days before the chosen start', () => {
+  const { dates } = repeatingMeeting(3, { mode: 'weekly', days: [1, 5, 1] })
+  expect(dates).toEqual(['2026-09-11', '2026-09-14', '2026-09-18', '2026-09-21', '2026-09-25'])
+  expect(() => repeatingMeeting(7, { mode: 'weekly', days: [1] }, 4)).toThrow('没有可重复的日期')
+  expect(() => repeatingMeeting(3, { mode: 'weekly', days: [] })).toThrow('至少选择一天')
+})
+
+it('keeps only-once activities on the chosen date', () => {
+  expect(repeatingMeeting(5, { mode: 'once' }).dates).toEqual(['2026-09-11'])
+})
 
 it('stores exact times, preserves legacy sections, and rejects reversed times', () => {
   const schedule = addMeeting(1, '08:42', '09:00')

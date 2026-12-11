@@ -30,12 +30,13 @@ internal object WidgetCourseAlarm {
         return try { manager(context)?.canScheduleExactAlarms() != true } catch (_: SecurityException) { true }
     }
 
+    fun permissionSettingsIntent(context: Context): Intent =
+        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", context.packageName, null))
+
     fun openPermissionSettings(context: Context): Boolean {
         if (!needsPermission(context)) return true
-        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", context.packageName, null))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
-            context.startActivity(intent)
+            context.startActivity(permissionSettingsIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
         } catch (_: Exception) { false }
     }

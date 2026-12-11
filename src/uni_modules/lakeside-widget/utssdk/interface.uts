@@ -6,5 +6,6 @@ export type UpdateWidgetOptions = (options: UpdateOptions) => void
 export type CourseRefreshOptions = { complete: (resultJson: string) => void }
 export type ScheduleCourseRefresh = (options: CourseRefreshOptions) => void
 export type OpenCourseRefreshSettings = () => boolean
+export type OpenWidgetBackgroundSettings = () => boolean
 export type RequestPinWidget = (kind: string) => string
 export type ConsumePendingAction = () => string | null

@@ -1,4 +1,4 @@
-param([string]$JavaPath = 'java', [string]$AndroidJar = '', [string]$HBuilderXPath = '')
+param([string]$JavaPath = 'java', [string]$AndroidJar = '', [string]$HBuilderXPath = '', [switch]$CompileOnly)
 $ErrorActionPreference = 'Stop'
 $widgetRoot = Split-Path $PSScriptRoot -Parent
 $widgetOutput = Join-Path $widgetRoot '.artifacts/widget-native'
@@ -77,6 +77,7 @@ $compilerClasspath = $compiler -join [IO.Path]::PathSeparator
 & $JavaPath -cp $compilerClasspath org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 1.8 -classpath $classpath -d (Join-Path $widgetOutput 'widget-native.jar') @nativeSources
 if ($LASTEXITCODE -ne 0) { throw 'Native Kotlin compilation failed' }
 Write-Host 'All widget Kotlin sources compiled against official Android API 35 and WorkManager 2.11.2.'
+if ($CompileOnly) { return }
 if (-not $HBuilderXPath) {
     $widgetInstalledAbout = 'E:/HBuilderX/plugins/about/package.json'
     if ((Test-Path -LiteralPath $widgetInstalledAbout) -and [version](Get-Content -Raw -LiteralPath $widgetInstalledAbout | ConvertFrom-Json).version -ge [version]'5.26.2026091802') {

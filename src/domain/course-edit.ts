@@ -7,6 +7,7 @@ export const courseColors: ReadonlyArray<{ value: CourseColor; label: string }> 
 export const courseDays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] as const
 export type CourseEditScope = 'course' | 'week'
 export type CourseDeleteScope = CourseEditScope | 'meeting'
+export type MeetingRepeat = { mode: 'once' | 'daily' } | { mode: 'weekly'; days: readonly number[] }
 export interface CourseEditTarget { courseId: string; meetingId: string; week: number }
 export interface CourseDraft {
   name: string
@@ -63,6 +64,26 @@ function sameNumbers(before: number[], after: number[]) {
   return sortedUnique(before).join(',') === sortedUnique(after).join(',')
 }
 
+/** A stored meeting belongs to one weekday. Keep that contract for every view and widget. */
+function repeatMeeting(meeting: Meeting, repeat: MeetingRepeat, lastWeek: number, used: Array<Pick<Meeting, 'id'>>): Meeting[] {
+  const firstWeek = meeting.weeks[0]
+  if (repeat.mode === 'once') return [{ ...meeting, weeks: [firstWeek] }]
+  const days = repeat.mode === 'weekly' ? sortedUnique([...repeat.days]) : courseDays.map((_, index) => index + 1)
+  if (!days.length) throw new Error('请至少选择一天重复。')
+  if (days.some(day => !Number.isInteger(day) || day < 1 || day > 7)) throw new Error('请选择有效的重复星期。')
+
+  const weeks = Array.from({ length: lastWeek - firstWeek + 1 }, (_, index) => firstWeek + index)
+  const slots = days.map(day => ({ ...meeting, day, weeks: day < meeting.day ? weeks.slice(1) : [...weeks] }))
+    .filter(slot => slot.weeks.length)
+    .sort((a, b) => a.weeks[0] - b.weeks[0] || a.day - b.day)
+  if (!slots.length) throw new Error('从开始日期到学期结束没有可重复的日期。')
+  for (const slot of slots.slice(1)) {
+    slot.id = nextCourseMeetingId(used)
+    used.push(slot)
+  }
+  return slots
+}
+
 function checkCourseOverlaps(meetings: Meeting[], originals: Map<string, Meeting>, schedule: Schedule) {
   // Allow already imported overlaps to remain when the user is only changing
   // course information. A new or moved slot must have a distinct time.
@@ -93,7 +114,8 @@ function checkCourseOverlaps(meetings: Meeting[], originals: Map<string, Meeting
   }
 }
 
-export function buildCourseEdit(schedule: Schedule, target: CourseEditTarget, scope: CourseEditScope, draft: CourseDraft): Schedule {
+export function buildCourseEdit(schedule: Schedule, target: CourseEditTarget, scope: CourseEditScope, draft: CourseDraft,
+  repeats?: ReadonlyMap<string, MeetingRepeat>): Schedule {
   const { course, meeting } = readTarget(schedule, target)
   const originals = new Map(schedule.meetings.filter(item => item.courseId === course.id).map(item => [item.id, item]))
   if (scope === 'week') {
@@ -119,10 +141,15 @@ export function buildCourseEdit(schedule: Schedule, target: CourseEditTarget, sc
   if (credits !== undefined && (!/^\d+(?:\.\d{1,2})?$/.test(rawCredits) || credits > 100)) throw new Error('请输入 0–100 之间的学分，最多两位小数。')
   if (!draft.meetings.length) throw new Error('请为课程保留至少一个上课时段。')
   const usedIds = new Set(schedule.meetings.filter(item => item.courseId !== course.id).map(item => item.id))
-  const replacement = draft.meetings.map((item, index) => {
+  const normalized = draft.meetings.map((item, index) => {
     if (!item.id || usedIds.has(item.id)) throw new Error('上课时段已变更，请重新打开课程详情。')
     usedIds.add(item.id)
     return normalizeMeeting(item, schedule, course.id, `时段 ${index + 1}`)
+  })
+  const reserved = [...schedule.meetings, ...normalized]
+  const replacement = normalized.flatMap(item => {
+    const repeat = repeats?.get(item.id)
+    return repeat ? repeatMeeting(item, repeat, schedule.semester.weeks, reserved) : [item]
   })
   checkCourseOverlaps(replacement, originals, schedule)
   // Keep the global relative order of unrelated slots, which can share cells.

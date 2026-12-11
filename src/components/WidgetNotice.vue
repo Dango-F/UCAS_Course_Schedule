@@ -2,9 +2,13 @@
   <view v-if="rendered && displayedNotice && !guide" class="widget-toast" :class="{ closing, quiet: reducedMotion }" role="status" aria-live="polite" :aria-label="displayedNotice.title" @animationend.self="onAnimationEnd"><text>{{ toastText }}</text></view>
   <view v-else-if="rendered && displayedNotice" class="widget-notice-backdrop" :class="{ closing, quiet: reducedMotion }" @click="$emit('close')" @touchmove.stop.prevent @animationend.self="onAnimationEnd">
     <view class="widget-notice" role="dialog" aria-modal="true" :aria-label="displayedNotice.title" @click.stop @touchmove.stop>
-      <button class="notice-dismiss" aria-label="关闭添加方法" @click="$emit('close')">×</button>
+      <button class="notice-dismiss" aria-label="关闭提示" @click="$emit('close')">×</button>
       <text class="notice-title">{{ displayedNotice.title }}</text>
       <view class="notice-copy"><text v-for="(paragraph, index) in paragraphs" :key="index">{{ paragraph }}</text></view>
+      <view v-if="displayedNotice.action" class="notice-actions">
+        <button @click="$emit('close')">取消</button>
+        <button class="notice-primary" @click="runAction">{{ displayedNotice.action.label }}</button>
+      </view>
     </view>
   </view>
 </template>
@@ -21,6 +25,12 @@ const closing = ref(false)
 const guide = computed(() => displayedNotice.value?.presentation === 'guide')
 const paragraphs = computed(() => displayedNotice.value?.message.split(/\n\s*\n/).filter(Boolean) || [])
 const toastText = computed(() => displayedNotice.value ? widgetToastText(displayedNotice.value) : '')
+function runAction(): void {
+  if (closing.value) return
+  const action = displayedNotice.value?.action
+  emit('close')
+  action?.run()
+}
 let closeTimer: ReturnType<typeof setTimeout> | undefined
 let autoTimer: ReturnType<typeof setTimeout> | undefined
 function clearTimers(): void {
@@ -65,6 +75,10 @@ onBeforeUnmount(clearTimers)
 .notice-title { display:block; padding-right:18px; color:#203047; font-size:18px; font-weight:600; line-height:1.4; }
 .notice-copy { display:flex; flex-direction:column; gap:9px; max-height:42vh; overflow-y:auto; margin-top:14px; }
 .notice-copy text { display:block; color:#65788b; font-size:13px; line-height:1.65; white-space:pre-line; }
+.notice-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
+.notice-actions button { flex:1 0 90px; min-height:44px; margin:0; display:flex; align-items:center; justify-content:center; border-radius:12px; color:#426b8e; background:#edf4fa; font-size:14px; line-height:1.4; }
+.notice-actions button::after { border:0; }
+.notice-actions .notice-primary { background:#426b8e; color:#fff; }
 .quiet,.quiet * { animation:none !important; }
 @media (prefers-reduced-motion:reduce) {
   .widget-toast,.widget-notice-backdrop { animation:none !important; }

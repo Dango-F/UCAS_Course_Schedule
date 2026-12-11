@@ -32,15 +32,6 @@
       </view>
 
       <view v-else class="import-content preview-content">
-        <view class="review-mark"><view class="review-icon"><AppIcon name="check" :size="24" color="#527DA8" /></view><view><text class="review-eyebrow">读取完成</text><text class="review-title">先核对，再保存</text></view></view>
-        <text class="review-copy">下面是本次从教务页面读取的结构化课程安排。确认后才会替换手机中已保存的课表。</text>
-
-        <view class="import-summary">
-          <view><text class="number">{{ courseCount }}</text><text>门课程</text></view>
-          <view><text class="number">{{ meetingCount }}</text><text>个上课时段</text></view>
-          <view><text class="number">{{ importedMaxWeek }}</text><text>最晚教学周</text></view>
-        </view>
-
         <view class="preview-section">
           <view class="section-heading"><text>读取到的课程</text><text>{{ courseCount }} 门</text></view>
           <view v-for="(course, index) in previewCourses" :key="`${course.code || course.name}|${index}`" class="course-preview-row"><view class="course-preview-dot" /><view><text>{{ course.name }}</text><text>{{ course.teacher || '教师待确认' }} · {{ course.isDegreeCourse === true ? '学位课' : course.isDegreeCourse === false ? '非学位课' : '学位类型待确认' }}{{ course.exam ? ' · ' + course.exam : ' · 考试方式待确认' }} · {{ course.meetings.length }} 个时段</text></view></view>
@@ -59,7 +50,7 @@
           <text v-if="saveError" class="save-error">{{ saveError }}</text>
         </view>
 
-        <view class="save-note"><AppIcon name="shield" :size="18" color="#6E9684" /><text>确认保存后，课程会以本地 JSON 数据保存；登录会话不会保存。</text></view>
+        <view v-if="!store.isDemo" class="save-note"><AppIcon name="info" :size="18" color="#527DA8" /><text>保存后将替换当前课表。</text></view>
         <button class="primary-button" @click="savePreview">确认并保存到手机<AppIcon name="check" :size="18" color="white" /></button>
         <button class="primary-button retry-button" @click="backToIntro">放弃本次结果，重新读取<AppIcon name="close" :size="18" color="white" /></button>
       </view>
@@ -136,12 +127,6 @@ isApp.value = true
 
 const browserWebviewStyles = { top: '60px', bottom: '92px', left: '0px', right: '0px', opacity: 1, scalable: false, softinputMode: 'adjustResize' }
 const courseCount = computed(() => importResult.value?.courses.length || 0)
-const meetingCount = computed(() => importResult.value?.courses.reduce((total, course) => total + course.meetings.length, 0) || 0)
-const importedMaxWeek = computed(() => {
-  let maxWeek = 0
-  for (const course of importResult.value?.courses || []) for (const meeting of course.meetings) for (const week of meeting.weeks) maxWeek = Math.max(maxWeek, week)
-  return maxWeek
-})
 const previewCourses = computed(() => importResult.value?.courses || [])
 const browserMessage = computed(() => webError.value || (reading.value ? readingStatus.value : '在教务中打开“选修课程”或“个人课表”，然后点击读取。'))
 const now = new Date()
@@ -436,17 +421,8 @@ onUnmounted(() => {
 .display-mode-option + .display-mode-option { border-left:1px solid #e2eaf2; }
 .display-mode-option.active { background:#eaf1f8; }
 .display-mode-option text { flex:1; }
-.review-mark { display:flex; align-items:center; gap:13px; margin:4px 0 15px; }
-.review-icon { width:44px; height:44px; display:flex; justify-content:center; align-items:center; border-radius:15px; background:#e7eff7; }
-.review-eyebrow { display:block; color:#527DA8; font-size:10px; letter-spacing:.8px; }
-.review-title { display:block; margin-top:4px; font-size:21px; font-weight:650; }
-.review-copy { display:block; font-size:12px; color:#7f90a2; line-height:1.8; }
-.import-summary { display:flex; justify-content:space-between; padding:19px 8px; margin:21px 0; border-top:1px solid #e6edf4; border-bottom:1px solid #e6edf4; }
-.import-summary view { display:flex; flex:1; flex-direction:column; align-items:center; gap:7px; border-right:1px solid #edf1f5; }
-.import-summary view:last-child { border:0; }
-.import-summary text:first-child { font-size:22px; color:#527DA8; font-weight:600; }
-.import-summary text:last-child { font-size:9px; color:#8c9aaa; }
-.preview-section,.form-section { margin-top:24px; }
+.preview-content { padding-top:18px; }
+.form-section { margin:24px 0 20px; }
 .section-heading { display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:600; margin-bottom:12px; }
 .section-heading text:last-child { color:#91a0b1; font-size:10px; font-weight:400; }
 .section-heading.standalone { display:block; margin-bottom:9px; }
@@ -467,7 +443,7 @@ onUnmounted(() => {
 .field-label { color:#536b85; font-size:12px; }
 .field-input { width:100%; min-width:0; height:46px; font-size:14px; text-align:right; }
 .save-error { display:block; color:#b35f50; font-size:11px; line-height:1.7; margin-top:14px; }
-.save-note { margin:25px 0 14px; background:#eaf2ee; color:#6b8c7d; }
+.save-note { margin:0 0 14px; background:#edf4fa; color:#536b85; }
 .preview-content .primary-button { width:100%; }
 .primary-button.retry-button { margin-top:8px; background:#b4464e; }
 .native-browser-bar { position:fixed; z-index:2; left:0; right:0; bottom:0; min-height:calc(92px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:6px; padding:10px 16px calc(10px + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #e2eaf2; }

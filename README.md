@@ -12,11 +12,11 @@
 
 ## 真机预览
 
-默认使用 LiquidGlassView。下方为 正式版的真机课表和外观设置。
+正式版的周网格课表和按天排列视图均使用默认的 LiquidGlassView 导航。
 
 <p align="center">
-  <img src="docs/preview/viewpager2-native-timetable.jpg" width="300" alt="周课表与 LiquidGlassView 导航" />
-  <img src="docs/preview/viewpager2-native-appearance.png" width="300" alt="原生玻璃已选中，模糊量和染色强度可分别调节" />
+  <img src="docs/preview/viewpager2-native-timetable.jpg" width="300" alt="第 10 周网格课表与 LiquidGlassView 导航" />
+  <img src="docs/preview/viewpager2-native-list.jpg" width="300" alt="第 10 周按天排列课表与 LiquidGlassView 导航" />
 </p>
 
 ## 主要功能

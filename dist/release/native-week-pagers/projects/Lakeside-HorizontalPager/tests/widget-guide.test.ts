@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { widgetAvailabilityMessage, widgetManualInstructions, widgetPinFeedback, widgetToastText } from '../src/domain/widget-guide'
+import { widgetAvailabilityMessage, widgetManualInstructions, widgetPinFeedback, widgetSetupNotices, widgetToastText } from '../src/domain/widget-guide'
 import { unsupportedWidgetState } from '../src/services/widget-sync'
+
+describe('桌面小组件后台运行提示', () => {
+  const backgroundGuide = '将应用电池设置设为「无限制」。'
+  const nativeState = { ...unsupportedWidgetState(), supported: true, widgetBackgroundGuide: backgroundGuide }
+
+  it('确认后隐藏后台运行提示，并保留厂商指引和缺失的闹钟权限提示', () => {
+    const state = { ...nativeState, courseRefreshNeedsPermission: true }
+    expect(widgetSetupNotices(state, false)).toEqual({ backgroundGuide, showBackgroundNotice: true, showCourseRefreshNotice: true })
+    expect(widgetSetupNotices(state, true)).toEqual({ backgroundGuide, showBackgroundNotice: false, showCourseRefreshNotice: true })
+    expect(widgetSetupNotices({ ...state, courseRefreshNeedsPermission: false }, true)).toEqual({ backgroundGuide, showBackgroundNotice: false, showCourseRefreshNotice: false })
+  })
+
+  it('不支持小组件时隐藏系统设置入口和权限提示', () => {
+    const state = { ...nativeState, supported: false, courseRefreshNeedsPermission: true }
+    expect(widgetSetupNotices(state, false)).toEqual({ backgroundGuide: '', showBackgroundNotice: false, showCourseRefreshNotice: false })
+  })
+})
 
 describe('桌面小组件添加指引', () => {
   it('添加结果使用简短提示，不截断长诊断并引导查看方法', () => {

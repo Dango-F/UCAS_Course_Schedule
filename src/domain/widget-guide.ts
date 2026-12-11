@@ -5,6 +5,16 @@ export interface WidgetNoticePayload {
   message: string
   tone: 'success' | 'info' | 'warning'
   presentation?: 'toast' | 'guide'
+  action?: { label: string; run: () => void }
+}
+
+export function widgetSetupNotices(state: WidgetState, backgroundConfirmed: boolean) {
+  const backgroundGuide = state.supported ? state.widgetBackgroundGuide || '' : ''
+  return {
+    backgroundGuide,
+    showBackgroundNotice: Boolean(backgroundGuide) && !backgroundConfirmed,
+    showCourseRefreshNotice: state.supported && Boolean(state.courseRefreshNeedsPermission),
+  }
 }
 
 export function widgetToastText(notice: WidgetNoticePayload): string {

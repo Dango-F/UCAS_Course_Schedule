@@ -30,6 +30,7 @@ export function initializeWidgetPlatform(): void {
       optionsJson: JSON.stringify(options), complete }))).ok === true,
     scheduleCourseRefresh: async () => (await nativeCallback<{ ok: boolean }>(complete => plugin.scheduleCourseRefresh({ complete }))).ok,
     openCourseRefreshSettings: () => plugin.openCourseRefreshSettings(),
+    openWidgetBackgroundSettings: () => plugin.openWidgetBackgroundSettings(),
     requestPinWidget: kind => JSON.parse(plugin.requestPinWidget(kind)) as WidgetPinResult,
     consumePendingAction: () => plugin.consumePendingAction(),
   })

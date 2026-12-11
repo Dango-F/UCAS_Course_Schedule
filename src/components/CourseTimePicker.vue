@@ -4,16 +4,17 @@
     <view class="course-time-units" aria-hidden="true">
       <text v-for="column in columns" :key="column.label">{{ column.label }}</text>
     </view>
-    <view class="course-time-dial">
-      <picker-view class="course-time-wheel" :value="selection" indicator-style="height:44px"
+    <view class="course-time-dial" @touchstart="cancelRecentering" @mousedown="cancelRecentering">
+      <picker-view class="course-time-wheel" :value="positions" indicator-style="height:44px"
         mask-style="background-image:linear-gradient(#fff, #ffffff35), linear-gradient(0deg, #fff, #ffffff35)"
         @change="choose">
         <picker-view-column v-for="(column, index) in columns" :key="column.label"
           role="spinbutton" tabindex="0" :aria-label="column.label" :aria-valuemin="0"
-          :aria-valuemax="column.options.length - 1" :aria-valuenow="selection[index]"
+          :aria-valuemax="column.size - 1" :aria-valuenow="selection[index]"
+          :class="{ 'is-recentering': recentering[index] }"
           @keydown="step($event, index)">
-          <view v-for="(option, position) in column.options" :key="option" class="course-time-number number"
-            :class="{ 'is-selected': selection[index] === position }" aria-hidden="true">{{ option }}</view>
+          <view v-for="(option, position) in column.options" :key="position" class="course-time-number number"
+            :class="{ 'is-selected': positions[index] === position }" aria-hidden="true">{{ option }}</view>
         </picker-view-column>
       </picker-view>
       <text class="course-time-colon" aria-hidden="true">:</text>
@@ -23,7 +24,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import BottomSheet from './BottomSheet.vue'
 import { clockMinutes } from '../domain/schedule'
 
@@ -31,34 +32,76 @@ const props = defineProps<{ value: string | null; title: string; reducedMotion: 
 defineEmits<{ close: []; confirm: [value: string] }>()
 
 const twoDigits = (n: number) => String(n).padStart(2, '0')
-const columns = [
-  { label: '小时', options: Array.from({ length: 24 }, (_, n) => twoDigits(n)) },
-  { label: '分钟', options: Array.from({ length: 60 }, (_, n) => twoDigits(n)) },
-]
-const selection = ref([0, 0])
+const cycleCount = 5
+const middleCycle = Math.floor(cycleCount / 2)
+const columns = [{ label: '小时', size: 24 }, { label: '分钟', size: 60 }].map(column => ({
+  ...column,
+  options: Array.from({ length: cycleCount * column.size }, (_, n) => twoDigits(n % column.size)),
+}))
+const positions = ref(columns.map(column => middleCycle * column.size))
+const recentering = ref([false, false])
+const selection = computed(() => positions.value.map((position, index) => position % columns[index].size))
 const selectedTime = computed(() => selection.value.map(twoDigits).join(':'))
+let recenterTimer: ReturnType<typeof setTimeout> | undefined
+let transitionTimer: ReturnType<typeof setTimeout> | undefined
+
+function middlePosition(position: number, index: number) {
+  const size = columns[index].size
+  return middleCycle * size + position % size
+}
+
+function cancelRecentering() {
+  clearTimeout(recenterTimer)
+}
+
+function resetTransition() {
+  clearTimeout(transitionTimer)
+  recentering.value = [false, false]
+}
 
 watch(() => props.value, value => {
+  cancelRecentering()
+  resetTransition()
   if (value === null) return
   const minutes = clockMinutes(value) ?? 0
-  selection.value = [Math.floor(minutes / 60), minutes % 60]
+  positions.value = [Math.floor(minutes / 60), minutes % 60].map(middlePosition)
 }, { immediate: true })
 
+onBeforeUnmount(() => {
+  cancelRecentering()
+  clearTimeout(transitionTimer)
+})
+
+function selectPositions(next: number[]) {
+  cancelRecentering()
+  const nearEnd = next.map((position, index) => position <= 1 || position >= columns[index].options.length - 2)
+  if (nearEnd.some(Boolean)) {
+    // Continuous input can use the whole buffer before the picker settles.
+    recentering.value = nearEnd
+    clearTimeout(transitionTimer)
+    transitionTimer = setTimeout(resetTransition, 40)
+  }
+  const centered = next.map(middlePosition)
+  positions.value = next.map((position, index) => nearEnd[index] ? centered[index] : position)
+  if (positions.value.some((position, index) => position !== centered[index])) {
+    // Let the built-in wheel finish its 200 ms snap before moving to the identical center cycle.
+    recenterTimer = setTimeout(() => { positions.value = centered }, 260)
+  }
+}
+
 function choose(event: { detail: { value: number[] } }) {
-  const [hour, minute] = event.detail.value
-  if (columns[0].options[hour] !== undefined && columns[1].options[minute] !== undefined) {
-    selection.value = [hour, minute]
+  const next = event.detail.value
+  if (next.length === columns.length && next.every((position, index) => columns[index].options[position] !== undefined)) {
+    selectPositions(next)
   }
 }
 
 function step(event: KeyboardEvent, index: number) {
-  const max = columns[index].options.length - 1
   if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
   event.preventDefault()
-  const position = selection.value[index] + (event.key === 'ArrowUp' ? 1 : -1)
-  selection.value = selection.value.map((current, column) => column === index
-    ? Math.max(0, Math.min(max, position))
-    : current)
+  const next = [...positions.value]
+  next[index] += event.key === 'ArrowUp' ? 1 : -1
+  selectPositions(next)
 }
 </script>
 
@@ -85,6 +128,7 @@ function step(event: KeyboardEvent, index: number) {
 .course-time-wheel { position:relative; height:132px; }
 .course-time-wheel :deep(.uni-picker-view-indicator)::before,
 .course-time-wheel :deep(.uni-picker-view-indicator)::after { content:none; }
+.course-time-wheel :deep(.is-recentering .uni-picker-view-content) { transition:none !important; }
 .course-time-wheel :deep(uni-picker-view-column:focus-visible) {
   outline:2px solid #527da8;
   outline-offset:-2px;

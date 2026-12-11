@@ -1,8 +1,12 @@
 <template>
   <view class="widget-settings" :class="{ quiet: store.reducedMotion }">
-    <view v-if="state.supported && state.instances.length && state.courseRefreshNeedsPermission" class="course-refresh-permission">
-      <text>系统可能延后刷新。允许「闹钟和提醒」可启用上下课精确定时。</text>
-      <button @click="enableCourseRefresh">开启权限</button>
+    <view v-if="setupNotices.showBackgroundNotice" class="course-refresh-permission">
+      <text>{{ setupNotices.backgroundGuide }}</text>
+      <button @click="configureBackground"><text>去设置后台运行</text></button>
+    </view>
+    <view v-if="setupNotices.showCourseRefreshNotice" class="course-refresh-permission">
+      <text>为本应用开启「闹钟和提醒」，让卡片按上下课时间自动刷新。</text>
+      <button @click="enableCourseRefresh"><text>去设置闹钟</text></button>
     </view>
     <view class="widget-showcase">
       <view class="style-heading">
@@ -72,9 +76,12 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { useScheduleStore } from '../stores/schedule'
-import { getWidgetState, openCourseRefreshSettings, requestPinWidget, updateWidgetOptions, widgetSyncStatus } from '../services/widget-sync'
+import {
+  getWidgetState, openCourseRefreshSettings, openWidgetBackgroundSettings, readWidgetBackgroundConfirmation,
+  requestPinWidget, saveWidgetBackgroundConfirmation, updateWidgetOptions, widgetSyncStatus,
+} from '../services/widget-sync'
 import type { WidgetKind, WidgetOptions } from '../domain/widget'
-import { widgetAvailabilityMessage, widgetPinFeedback, type WidgetNoticePayload } from '../domain/widget-guide'
+import { widgetAvailabilityMessage, widgetManualInstructions, widgetPinFeedback, widgetSetupNotices, type WidgetNoticePayload } from '../domain/widget-guide'
 function visualMeta(value: string): { text: string; hanzi: boolean }[] {
   return (value.match(/[㐀-鿿]+|[^㐀-鿿]+/g) || []).map(text => ({ text, hanzi: /^[㐀-鿿]/.test(text) }))
 }
@@ -94,6 +101,9 @@ const props = defineProps<{ widgetId?: number; visible: boolean }>()
 const emit = defineEmits<{ notice: [value: WidgetNoticePayload] }>()
 const store = useScheduleStore()
 const state = ref(getWidgetState())
+const backgroundConfirmed = ref(readWidgetBackgroundConfirmation())
+const setupNotices = computed(() => widgetSetupNotices(state.value, backgroundConfirmed.value))
+let confirmBackgroundOnReturn = false
 const syncStatus = widgetSyncStatus
 const selectedId = ref(props.widgetId)
 const busy = ref(false)
@@ -115,15 +125,59 @@ function reload(): void {
     emit('notice', { title: '已添加到桌面', message: `${kind === 'large' ? '宽松版' : '紧凑版'}小组件已就位。回到桌面即可查看。`, tone: 'success' })
   }
 }
+function configureBackground(): void {
+  if (openWidgetBackgroundSettings()) {
+    confirmBackgroundOnReturn = !backgroundConfirmed.value
+    return
+  }
+  reload()
+  const guide = setupNotices.value.backgroundGuide || '在本应用的电池设置中允许后台运行。'
+  emit('notice', {
+    title: '请从系统设置打开',
+    message: backgroundConfirmed.value ? guide : `${guide}\n\n手动完成后，返回此处点击「已设置」。`,
+    tone: 'info',
+    presentation: 'guide',
+    action: backgroundConfirmed.value ? undefined : { label: '已设置', run: confirmBackground },
+  })
+}
+function confirmBackground(): void {
+  if (saveWidgetBackgroundConfirmation()) backgroundConfirmed.value = true
+  else emit('notice', { title: '未保存后台运行确认', message: '未能保存，请稍后重试。', tone: 'warning' })
+}
+function showHelp(): void {
+  const manual = widgetManualInstructions(deviceBrand())
+  const { backgroundGuide } = setupNotices.value
+  emit('notice', {
+    title: '从桌面添加小组件',
+    message: backgroundGuide ? `${manual}\n\n后台运行设置\n${backgroundGuide}` : manual,
+    tone: 'info',
+    presentation: 'guide',
+    action: backgroundGuide ? { label: '去设置后台运行', run: configureBackground } : undefined,
+  })
+}
 function enableCourseRefresh(): void {
   if (!openCourseRefreshSettings()) {
-    emit('notice', { title: '无法打开系统设置', message: '请在系统设置的「闹钟和提醒」中允许湖畔课表。', tone: 'warning' })
+    emit('notice', { title: '暂时无法开启自动刷新', message: '请稍后再试。桌面卡片可继续手动刷新。', tone: 'warning' })
   }
   reload()
 }
 function add(kind: WidgetKind): void {
   if (busy.value) return
   reload()
+  if (state.value.pinSupported && !state.value.instances.length) {
+    emit('notice', {
+      title: '添加桌面小组件',
+      message: '桌面卡片按上下课时间自动刷新。如果清理后台后漏刷，可在本页为本应用设置后台运行，并确认「闹钟和提醒」已开启。',
+      tone: 'info',
+      presentation: 'guide',
+      action: { label: '继续添加', run: () => pin(kind) },
+    })
+    return
+  }
+  pin(kind)
+}
+function pin(kind: WidgetKind): void {
+  if (busy.value) return
   requested.value = null
   busy.value = true
   try {
@@ -168,19 +222,33 @@ async function save(options: Partial<WidgetOptions>): Promise<void> {
 }
 function toggle(key: DisplayOption): void { if (selected.value) void save({ [key]: !selected.value.options[key] }) }
 function changeOpacity(event: { detail: { value: number } }): void { void save({ opacity: event.detail.value }) }
-watch(() => props.visible, visible => { if (visible) reload() })
+watch(() => props.visible, visible => {
+  if (!visible) return
+  reload()
+  if (!confirmBackgroundOnReturn) return
+  confirmBackgroundOnReturn = false
+  if (!setupNotices.value.showBackgroundNotice) return
+  emit('notice', {
+    title: '后台运行已设置？',
+    message: '请确认已在系统设置中允许本应用后台运行。',
+    tone: 'info',
+    presentation: 'guide',
+    action: { label: '已设置', run: confirmBackground },
+  })
+})
 watch(() => props.widgetId, id => { selectedId.value = id; reload() })
 watch(() => syncStatus.value.at, () => { if (props.visible) reload() })
 onMounted(reload)
-defineExpose({ resync, syncBusy })
+defineExpose({ resync, showHelp, syncBusy })
 </script>
 
 <style scoped lang="scss">
 @use '../styles/status-light';
 .widget-settings { display:flex; flex-direction:column; gap:22px; color:#203047; }
-.course-refresh-permission { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:8px 12px; border-block:1px solid #e2eaf2; background:#edf4fa; color:#526b85; font-size:13px; }
-.course-refresh-permission > text { flex:1 1 160px; }
-.course-refresh-permission > button { min-height:44px; margin:0; padding:4px 8px; color:#345c84; background:transparent; font-size:13px; line-height:1.6; }
+.course-refresh-permission { display:flex; align-items:center; gap:12px; padding:8px 12px; border-block:1px solid #e2eaf2; background:#edf4fa; color:#526b85; font-size:13px; }
+.course-refresh-permission > text { flex:1 1 0; min-width:0; line-height:1.5; }
+.course-refresh-permission > button { display:flex; align-items:center; justify-content:center; align-self:center; flex:0 0 auto; min-height:44px; margin:0; padding:0 8px; color:#345c84; background:transparent; font-size:13px; white-space:nowrap; }
+.course-refresh-permission > button > text { display:block; line-height:1.5; }
 .course-refresh-permission > button::after { border:0; }
 .next-course-refresh { display:block; padding:8px 0; color:#526b85; font-size:13px; }
 .widget-showcase { display:flex; flex-direction:column; gap:12px; }

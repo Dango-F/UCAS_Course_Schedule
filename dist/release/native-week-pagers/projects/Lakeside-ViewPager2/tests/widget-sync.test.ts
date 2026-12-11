@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { makeDemo } from '../src/data/demo'
 import { buildWidgetSnapshot } from '../src/domain/widget'
-import { getWidgetState, installWidgetNative, pendingWidgetAction, refreshWidgetActions, requestPinWidget, syncSavedWidgetSchedule, takeWidgetAction, unsupportedWidgetState, widgetSyncStatus, type WidgetNativePort } from '../src/services/widget-sync'
+import { getWidgetState, installWidgetNative, openWidgetBackgroundSettings, pendingWidgetAction, readWidgetBackgroundConfirmation, refreshWidgetActions, requestPinWidget, saveWidgetBackgroundConfirmation, syncSavedWidgetSchedule, takeWidgetAction, unsupportedWidgetState, widgetSyncStatus, type WidgetNativePort } from '../src/services/widget-sync'
 import { useScheduleStore } from '../src/stores/schedule'
 
 let saved: unknown = ''
@@ -14,6 +14,7 @@ beforeEach(() => {
   port = { syncSnapshot: vi.fn(async json => ({ ok: true, revision: JSON.parse(json).revision })),
     getWidgetState: () => ({ ...unsupportedWidgetState(), supported: true }),
     updateWidgetOptions: async () => true, scheduleCourseRefresh: vi.fn(async () => true), openCourseRefreshSettings: () => false,
+    openWidgetBackgroundSettings: () => false,
     requestPinWidget: () => ({ status: 'manual' }), consumePendingAction: () => null }
   installWidgetNative(port)
   widgetSyncStatus.value = { state: 'idle', message: '', at: 0 }
@@ -21,6 +22,22 @@ beforeEach(() => {
 })
 
 describe('桌面添加能力与错误反馈', () => {
+  it('打开系统设置不会写入确认，用户确认后才记住', () => {
+    port.openWidgetBackgroundSettings = () => true
+    expect(openWidgetBackgroundSettings()).toBe(true)
+    expect(readWidgetBackgroundConfirmation()).toBe(false)
+    expect(saveWidgetBackgroundConfirmation()).toBe(true)
+    expect(readWidgetBackgroundConfirmation()).toBe(true)
+  })
+  it('存储不可用时如实报告保存失败', () => {
+    vi.stubGlobal('uni', { getStorageSync: () => { throw new Error('no storage') }, setStorageSync: () => { throw new Error('no storage') } })
+    expect(readWidgetBackgroundConfirmation()).toBe(false)
+    expect(saveWidgetBackgroundConfirmation()).toBe(false)
+  })
+  it('系统设置无法启动时保留手动设置提示', () => {
+    port.openWidgetBackgroundSettings = () => { throw new Error('Settings unavailable') }
+    expect(openWidgetBackgroundSettings()).toBe(false)
+  })
   it('原生能力缺失时报告安装包问题，不把它当成桌面拒绝', () => {
     port.getWidgetState = () => ({ ...unsupportedWidgetState(), availability: 'native_missing' })
     port.requestPinWidget = vi.fn(() => ({ status: 'requested' }))

@@ -8,6 +8,7 @@ export interface WidgetNativePort {
   updateWidgetOptions(id: number, options: Partial<WidgetOptions>): Promise<boolean>
   scheduleCourseRefresh(): Promise<boolean>
   openCourseRefreshSettings(): boolean
+  openWidgetBackgroundSettings(): boolean
   requestPinWidget(kind: WidgetKind): WidgetPinResult
   consumePendingAction(): string | null
 }
@@ -16,6 +17,7 @@ const unsupported: WidgetNativePort = {
   syncSnapshot: async () => ({ ok: false, revision: '', error: '此平台暂不支持桌面小组件' }),
   getWidgetState: unsupportedWidgetState, updateWidgetOptions: async () => false,
   scheduleCourseRefresh: async () => false, openCourseRefreshSettings: () => false,
+  openWidgetBackgroundSettings: () => false,
   requestPinWidget: () => ({ status: 'unavailable', reason: 'unsupported' }), consumePendingAction: () => null,
 }
 let native: WidgetNativePort = unsupported
@@ -52,6 +54,19 @@ export function syncSavedWidgetSchedule(schedule: Schedule | null, force = false
     }
   })
   return queue
+}
+export function openWidgetBackgroundSettings(): boolean {
+  try { return native.openWidgetBackgroundSettings() } catch { return false }
+}
+const widgetBackgroundConfirmationKey = 'lakeside:widget-background-confirmed:v1'
+export function readWidgetBackgroundConfirmation(): boolean {
+  try { return uni.getStorageSync(widgetBackgroundConfirmationKey) === true } catch { return false }
+}
+export function saveWidgetBackgroundConfirmation(): boolean {
+  try {
+    uni.setStorageSync(widgetBackgroundConfirmationKey, true)
+    return true
+  } catch { return false }
 }
 export function openCourseRefreshSettings(): boolean {
   try { return native.openCourseRefreshSettings() } catch { return false }

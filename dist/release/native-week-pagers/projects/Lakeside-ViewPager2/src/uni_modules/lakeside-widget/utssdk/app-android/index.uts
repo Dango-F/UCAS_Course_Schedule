@@ -1,5 +1,5 @@
 import { LakesideWidgetBridge } from 'com.lakeside.widget'
-import { SyncSnapshot, GetWidgetState, UpdateWidgetOptions, ScheduleCourseRefresh, OpenCourseRefreshSettings, RequestPinWidget, ConsumePendingAction } from '../interface.uts'
+import { SyncSnapshot, GetWidgetState, UpdateWidgetOptions, ScheduleCourseRefresh, OpenCourseRefreshSettings, OpenWidgetBackgroundSettings, RequestPinWidget, ConsumePendingAction } from '../interface.uts'
 export const syncSnapshot: SyncSnapshot = (options) => {
   LakesideWidgetBridge.syncSnapshot(UTSAndroid.getAppContext()!, options.snapshotJson, (result: string) => { options.complete(result) })
 }
@@ -11,5 +11,6 @@ export const scheduleCourseRefresh: ScheduleCourseRefresh = (options) => {
   LakesideWidgetBridge.scheduleCourseRefresh(UTSAndroid.getAppContext()!, (result: string) => { options.complete(result) })
 }
 export const openCourseRefreshSettings: OpenCourseRefreshSettings = () => LakesideWidgetBridge.openCourseRefreshSettings(UTSAndroid.getAppContext()!)
+export const openWidgetBackgroundSettings: OpenWidgetBackgroundSettings = () => LakesideWidgetBridge.openWidgetBackgroundSettings(UTSAndroid.getAppContext()!)
 export const requestPinWidget: RequestPinWidget = (kind) => LakesideWidgetBridge.requestPinWidget(UTSAndroid.getAppContext()!, kind)
 export const consumePendingAction: ConsumePendingAction = () => LakesideWidgetBridge.consumePendingAction(UTSAndroid.getAppContext()!)

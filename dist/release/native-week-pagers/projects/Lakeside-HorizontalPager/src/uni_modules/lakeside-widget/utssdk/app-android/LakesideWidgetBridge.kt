@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import androidx.annotation.Keep
@@ -21,30 +22,32 @@ object LakesideWidgetBridge {
         executor.execute {
             val result = try {
                 val snapshot = WidgetRepository(context).write(raw)
-                // Cache success remains success even if this launcher rejects an update.
                 val registered = WidgetUpdates.reconcile(context, refresh = true)
                 JSONObject().put("ok", true).put("revision", snapshot.revision).put("courseRefreshReady", registered)
             } catch (_: Exception) { JSONObject().put("ok", false).put("revision", "").put("error", "小组件数据未能保存") }
             main.post { complete(result.toString()) }
         }
     }
-    @JvmStatic fun getWidgetState(context: Context): String = try { WidgetRepository(context).state() } catch (_: Exception) {
+    @JvmStatic fun getWidgetState(context: Context): String = try {
+        WidgetRepository(context).state()
+    } catch (_: Exception) {
         JSONObject().put("supported", false).put("pinSupported", false).put("availability", "bridge_error")
             .put("nativeVersion", WidgetCapabilities.API_VERSION).put("packageName", context.packageName).put("revision", "")
-            .put("cacheState", "error").put("instances", org.json.JSONArray()).toString()
+            .put("cacheState", "error").put("instances", JSONArray()).toString()
     }
     @JvmStatic fun updateWidgetOptions(context: Context, id: Int, raw: String, complete: (String) -> Unit) {
         executor.execute {
-            val ok = try {
-                val repo = WidgetRepository(context)
-                val kind = repo.instances().firstOrNull { it.first == id }?.second ?: throw IllegalArgumentException("Removed widget")
-                val opacityChanged = repo.saveOptions(id, kind, raw)
-                if (opacityChanged) WidgetUpdates.reconcile(context, refresh = true)
-                else WidgetUpdates.refreshOne(context, id, kind)
-                true
-            } catch (_: Exception) { false }
+            val ok = try { saveOptions(context, id, raw) } catch (_: Exception) { false }
             main.post { complete(JSONObject().put("ok", ok).toString()) }
         }
+    }
+    private fun saveOptions(context: Context, id: Int, raw: String): Boolean {
+        val repo = WidgetRepository(context)
+        val kind = repo.instances().firstOrNull { it.first == id }?.second ?: return false
+        val opacityChanged = repo.saveOptions(id, kind, raw)
+        if (opacityChanged) WidgetUpdates.reconcile(context, refresh = true)
+        else WidgetUpdates.refreshOne(context, id, kind)
+        return true
     }
     @JvmStatic fun scheduleCourseRefresh(context: Context, complete: (String) -> Unit) {
         executor.execute {
@@ -52,14 +55,20 @@ object LakesideWidgetBridge {
             main.post { complete(JSONObject().put("ok", ok).toString()) }
         }
     }
-    @JvmStatic fun openCourseRefreshSettings(context: Context): Boolean = WidgetCourseAlarm.openPermissionSettings(context)
+    @JvmStatic fun openWidgetBackgroundSettings(context: Context): Boolean =
+        WidgetBackgroundSettings.current().open(context)
+
+    @JvmStatic fun openCourseRefreshSettings(context: Context): Boolean =
+        WidgetCourseAlarm.openPermissionSettings(context)
+
+    private fun pinResult(status: String, reason: String = "") = JSONObject().put("status", status).put("reason", reason).toString()
+
     @JvmStatic fun requestPinWidget(context: Context, kind: String): String {
-        fun result(status: String, reason: String = "") = JSONObject().put("status", status).put("reason", reason).toString()
-        if (kind !in listOf("large", "small")) return result("error", "invalid_kind")
+        if (kind !in listOf("large", "small")) return pinResult("error", "invalid_kind")
         return try {
             val kinds = WidgetCapabilities.registeredKinds(context)
-            if (kind !in kinds) return result("unavailable", WidgetCapabilities.availability(context, kinds).let { if (it == "ready") "providers_missing" else it })
-            if (Build.VERSION.SDK_INT < 26 || !WidgetCapabilities.pinSupported(context)) return result("manual", "launcher_unsupported")
+            if (kind !in kinds) return pinResult("unavailable", WidgetCapabilities.availability(context, kinds).let { if (it == "ready") "providers_missing" else it })
+            if (Build.VERSION.SDK_INT < 26 || !WidgetCapabilities.pinSupported(context)) return pinResult("manual", "launcher_unsupported")
             val manager = AppWidgetManager.getInstance(context)
             val provider = if (kind == "large") LargeWidgetProvider::class.java else SmallWidgetProvider::class.java
             val callback = Intent(context, WidgetPinReceiver::class.java).apply {
@@ -69,11 +78,11 @@ object LakesideWidgetBridge {
             val accepted = manager.requestPinAppWidget(ComponentName(context, provider), null,
                 PendingIntent.getBroadcast(context, if (kind == "large") 1 else 2, callback,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-            if (accepted) result("requested") else result("manual", "launcher_declined")
+            if (accepted) pinResult("requested") else pinResult("manual", "launcher_declined")
         } catch (_: IllegalStateException) {
-            result("error", "foreground_required")
+            pinResult("error", "foreground_required")
         } catch (_: Exception) {
-            result("error", "launcher_error")
+            pinResult("error", "launcher_error")
         }
     }
     @JvmStatic fun consumePendingAction(context: Context): String? = synchronized(ACTION_LOCK) {

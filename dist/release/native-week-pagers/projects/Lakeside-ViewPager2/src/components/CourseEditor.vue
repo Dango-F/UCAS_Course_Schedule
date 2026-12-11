@@ -5,7 +5,7 @@
         <button class="editor-back" role="button" tabindex="0" :aria-label="gridEdit ? '返回课表' : '返回课程详情'" @click="requestClose"><AppIcon name="left" :size="21" color="#527da8" /></button>
         <view class="editor-heading">
           <text class="editor-title">{{ editorTitle }}</text>
-          <text class="editor-scope">{{ !gridEdit && scope === 'course' ? `全部${slotTitle}` : `第 ${target.week} 周 · 仅这一组安排` }}</text>
+          <text class="editor-scope">{{ canRepeat ? '添加到当前学期' : !gridEdit && scope === 'course' ? `全部${slotTitle}` : `第 ${target.week} 周 · 仅这一组安排` }}</text>
         </view>
         <button class="editor-save" role="button" tabindex="0" :disabled="!dirty" @click="save">保存</button>
       </view>
@@ -56,17 +56,38 @@
           </view>
           <view v-for="(meeting, index) in draft.meetings" :id="'editor-meeting-' + index" :key="meeting.id" class="editor-card editor-meeting" :class="{ expanded: activeId === meeting.id }">
             <button class="editor-meeting-summary" role="button" tabindex="0" :aria-expanded="activeId === meeting.id" :aria-label="`时段 ${index + 1}，${slotSummary(meeting)}`" @click="openMeeting(meeting.id)">
-              <view class="editor-day-stamp"><text>{{ courseDays[meeting.day - 1] }}</text><text v-if="meeting.kind">{{ meetingKindLabels[meeting.kind] }}</text><text v-else>时段 {{ index + 1 }}</text></view>
+              <view class="editor-day-stamp"><text>{{ meetingDayStamp(meeting) }}</text><text v-if="meeting.kind">{{ meetingKindLabels[meeting.kind] }}</text><text v-else>时段 {{ index + 1 }}</text></view>
               <view class="editor-meeting-label">
                 <text>{{ meetingDisplayTime(meeting) }}</text>
-                <text>{{ meeting.weeks.length ? `第 ${compactNumbers(meeting.weeks)} 周` : '待选周次' }}<template v-if="meeting.location"> · {{ meeting.location }}</template></text>
+                <text>{{ meetingWeeksLabel(meeting) }}<template v-if="meeting.location"> · {{ meeting.location }}</template></text>
               </view>
               <AppIcon :name="activeId === meeting.id ? 'down' : 'right'" :size="17" color="#527da8" />
             </button>
             <view v-if="activeId === meeting.id" class="editor-meeting-body">
+              <template v-if="canRepeat">
+                <button class="editor-choice-row" role="button" tabindex="0" :aria-expanded="picker === 'repeat'" @click="togglePicker('repeat')">
+                  <AppIcon name="calendar" :size="17" color="#527da8" /><text>重复</text>
+                  <text class="editor-choice-value">{{ repeatLabel(meeting) }}</text><AppIcon :name="picker === 'repeat' ? 'down' : 'right'" :size="15" />
+                </button>
+                <view v-if="picker === 'repeat'" class="editor-repeat-panel">
+                  <view role="group" aria-label="重复频率">
+                    <button v-for="option in repeatOptions" :key="option.mode" class="editor-repeat-mode" role="button" tabindex="0"
+                      :aria-pressed="repeatFor(meeting).mode === option.mode" @click="setRepeatMode(meeting, option.mode)">
+                      <text>{{ option.label }}</text>
+                      <view class="editor-repeat-dot" :class="{ chosen: repeatFor(meeting).mode === option.mode }" aria-hidden="true" />
+                    </button>
+                  </view>
+                  <view v-if="repeatFor(meeting).mode === 'weekly'" class="editor-repeat-days" role="group" aria-label="重复星期">
+                    <button v-for="(day, dayIndex) in courseDays" :key="day" class="editor-repeat-day" role="button" tabindex="0"
+                      :aria-label="day" :aria-pressed="repeatIncludesDay(meeting, dayIndex + 1)" :class="{ chosen: repeatIncludesDay(meeting, dayIndex + 1) }"
+                      @click="toggleRepeatDay(meeting, dayIndex + 1)">{{ day.slice(1) }}</button>
+                  </view>
+                  <text v-if="repeatFor(meeting).mode !== 'once'" class="editor-repeat-end">重复到本学期结束</text>
+                </view>
+              </template>
               <view class="editor-choice-block">
-                <text class="editor-label">星期</text>
-                <view class="editor-day-grid" role="group" aria-label="星期">
+                <text class="editor-label">{{ canRepeat && repeatFor(meeting).mode !== 'once' ? '开始星期' : '星期' }}</text>
+                <view class="editor-day-grid" role="group" :aria-label="canRepeat && repeatFor(meeting).mode !== 'once' ? '开始星期' : '星期'">
                   <button v-for="(day, dayIndex) in courseDays" :key="day" class="editor-chip" role="button" tabindex="0" :class="{ chosen: meeting.day === dayIndex + 1 }" :aria-pressed="meeting.day === dayIndex + 1" @click="meeting.day = dayIndex + 1">{{ day }}</button>
                 </view>
               </view>
@@ -103,12 +124,12 @@
 
               <template v-if="scope === 'course'">
                 <button class="editor-choice-row" role="button" tabindex="0" :aria-expanded="picker === 'weeks'" @click="togglePicker('weeks')">
-                  <AppIcon name="calendar" :size="17" color="#527da8" /><text>教学周</text><text class="editor-choice-value">{{ meeting.weeks.length ? compactNumbers(meeting.weeks) + ' 周' : '请选择' }}</text><AppIcon :name="picker === 'weeks' ? 'down' : 'right'" :size="15" />
+                  <AppIcon name="calendar" :size="17" color="#527da8" /><text>{{ canRepeat && repeatFor(meeting).mode !== 'once' ? '开始周' : '教学周' }}</text><text class="editor-choice-value">{{ meeting.weeks.length ? compactNumbers(meeting.weeks) + ' 周' : '请选择' }}</text><AppIcon :name="picker === 'weeks' ? 'down' : 'right'" :size="15" />
                 </button>
                 <view v-if="picker === 'weeks'" class="editor-option-panel">
-                  <view class="editor-week-tools"><button v-for="option in weekPresets" :key="option.label" role="button" tabindex="0" class="editor-preset" @click="meeting.weeks = option.weeks">{{ option.label }}</button></view>
+                  <view v-if="!canRepeat" class="editor-week-tools"><button v-for="option in weekPresets" :key="option.label" role="button" tabindex="0" class="editor-preset" @click="meeting.weeks = option.weeks">{{ option.label }}</button></view>
                   <view class="editor-option-grid" role="group" aria-label="教学周">
-                    <button v-for="week in allWeeks" :key="week" class="editor-chip" role="button" tabindex="0" :aria-label="`第 ${week} 周`" :aria-pressed="meeting.weeks.includes(week)" :class="{ chosen: meeting.weeks.includes(week) }" @click="meeting.weeks = toggleNumber(meeting.weeks, week)">{{ week }}</button>
+                    <button v-for="week in allWeeks" :key="week" class="editor-chip" role="button" tabindex="0" :aria-label="`第 ${week} 周`" :aria-pressed="meeting.weeks.includes(week)" :class="{ chosen: meeting.weeks.includes(week) }" @click="meeting.weeks = canRepeat ? [week] : toggleNumber(meeting.weeks, week)">{{ week }}</button>
                   </view>
                 </view>
               </template>
@@ -142,7 +163,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import CourseTimePicker from './CourseTimePicker.vue'
 import { panelSlideStyle } from './panel-slide'
-import { buildCourseEdit, courseColors, courseDays, createCourseDraft, nextCourseMeetingId, type CourseEditScope, type CourseEditTarget } from '../domain/course-edit'
+import { buildCourseEdit, courseColors, courseDays, createCourseDraft, nextCourseMeetingId, type CourseEditScope, type CourseEditTarget, type MeetingRepeat } from '../domain/course-edit'
 import { chinaDate, compactNumbers, dateAt, meetingSectionLabel, meetingTimeLabel, meetingKindLabels, type Meeting, type MeetingTime, type Schedule } from '../domain/schedule'
 
 import { gridSections, type GridEdit } from '../domain/grid-edit'
@@ -154,6 +175,13 @@ const liveSchedule = props.schedule
 const draft = ref(createCourseDraft(sourceSchedule, props.target, props.scope))
 const initial = JSON.stringify(draft.value)
 const grid = props.gridEdit
+const canRepeat = grid?.mode === 'new'
+const repeatOptions = [
+  { mode: 'once', label: '仅一次' },
+  { mode: 'daily', label: '每天' },
+  { mode: 'weekly', label: '每周' },
+] as const
+const repeatRules = ref(new Map<string, MeetingRepeat>())
 const targetKind = draft.value.meetings.find(meeting => meeting.id === props.target.meetingId)?.kind
 const kind = grid || props.scope === 'week' || draft.value.meetings.every(meeting => meeting.kind === targetKind)
   ? targetKind : undefined
@@ -180,7 +208,7 @@ const editorTitle = grid && grid.mode !== 'move' ? '添加' + arrangementName
     : '调整这次' + (kind ? arrangementName : '上课')
 const dirty = computed(() => Boolean(grid && grid.mode !== 'move') || JSON.stringify(draft.value) !== initial)
 const activeId = ref(props.target.meetingId)
-const picker = ref<'weeks' | 'sections' | null>(null)
+const picker = ref<'weeks' | 'sections' | 'repeat' | null>(null)
 const clockTarget = ref<Meeting | null>(null)
 const clockEdge = ref<keyof MeetingTime>('start')
 const clockValue = computed(() => clockTarget.value?.time?.[clockEdge.value] ?? null)
@@ -207,14 +235,58 @@ function describeAdjustment(meeting: Meeting) {
 }
 
 function openMeeting(id: string) { activeId.value = activeId.value === id ? '' : id; picker.value = null }
-function togglePicker(value: 'weeks' | 'sections') { picker.value = picker.value === value ? null : value }
-function toggleNumber(values: number[], value: number): number[] {
+function togglePicker(value: NonNullable<typeof picker.value>) { picker.value = picker.value === value ? null : value }
+function toggleNumber(values: readonly number[], value: number): number[] {
   return values.includes(value) ? values.filter(item => item !== value) : [...values, value].sort((a, b) => a - b)
+}
+function repeatFor(meeting: Meeting): MeetingRepeat {
+  return repeatRules.value.get(meeting.id) ?? { mode: 'once' }
+}
+function setRepeatMode(meeting: Meeting, mode: MeetingRepeat['mode']): void {
+  if (repeatFor(meeting).mode === mode) return
+  repeatRules.value.set(meeting.id, mode === 'weekly' ? { mode, days: [meeting.day] } : { mode })
+  error.value = ''
+}
+function repeatIncludesDay(meeting: Meeting, day: number): boolean {
+  const repeat = repeatFor(meeting)
+  return repeat.mode === 'weekly' && repeat.days.includes(day)
+}
+function toggleRepeatDay(meeting: Meeting, day: number): void {
+  const repeat = repeatFor(meeting)
+  if (repeat.mode !== 'weekly') return
+  repeatRules.value.set(meeting.id, { mode: 'weekly', days: toggleNumber(repeat.days, day) })
+  error.value = ''
+}
+function repeatLabel(meeting: Meeting): string {
+  const repeat = repeatFor(meeting)
+  if (repeat.mode === 'weekly') return repeat.days.length ? '每周 · ' + repeat.days.map(day => courseDays[day - 1]).join('、') : '每周 · 请选择星期'
+  return repeat.mode === 'daily' ? '每天' : '仅一次'
+}
+function meetingWeeksLabel(meeting: Meeting): string {
+  if (!meeting.weeks.length) return '待选周次'
+  if (canRepeat) {
+    const repeat = repeatFor(meeting)
+    if (repeat.mode === 'daily') return `第 ${meeting.weeks[0]} 周起`
+    if (repeat.mode === 'weekly') {
+      const days = repeat.days.map(day => courseDays[day - 1]).join('、')
+      return `第 ${meeting.weeks[0]} 周起 · ${days || '待选星期'}`
+    }
+  }
+  return `第 ${compactNumbers(meeting.weeks)} 周`
+}
+function meetingDayStamp(meeting: Meeting): string {
+  const mode = canRepeat ? repeatFor(meeting).mode : 'once'
+  if (mode === 'daily') return '每天'
+  if (mode === 'weekly') return '每周'
+  return courseDays[meeting.day - 1]
 }
 function meetingDisplayTime(meeting: Meeting): string {
   return meeting.time ? meetingTimeLabel(sourceSchedule.periods, [], meeting.time) : meetingSectionLabel(meeting)
 }
-function slotSummary(meeting: Meeting): string { return `${courseDays[meeting.day - 1]}，${meetingDisplayTime(meeting)}` }
+function slotSummary(meeting: Meeting): string {
+  const time = `${meetingDayStamp(meeting)}，${meetingDisplayTime(meeting)}`
+  return canRepeat ? `${time}，${meetingWeeksLabel(meeting)}` : time
+}
 function suggestedTime(meeting: Meeting): MeetingTime {
   const first = sourceSchedule.periods.find(period => period.section === Math.min(...meeting.sections)) ?? sourceSchedule.periods[0]
   const last = sourceSchedule.periods.find(period => period.section === Math.max(...meeting.sections)) ?? first
@@ -246,6 +318,7 @@ async function addMeeting(source?: Meeting) {
         time: current?.time && { ...current.time }, location: current?.location ?? anchor.location }
   const index = source ? draft.value.meetings.indexOf(source) + 1 : draft.value.meetings.length
   draft.value.meetings.splice(index, 0, entry)
+  if (canRepeat && source) repeatRules.value.set(id, repeatFor(source))
   activeId.value = id
   picker.value = entry.time ? null : 'sections'
   error.value = ''
@@ -255,6 +328,7 @@ async function addMeeting(source?: Meeting) {
 }
 function removeMeeting(index: number) {
   if (draft.value.meetings.length <= 1) return
+  repeatRules.value.delete(draft.value.meetings[index].id)
   draft.value.meetings.splice(index, 1)
   activeId.value = draft.value.meetings[Math.min(index, draft.value.meetings.length - 1)].id
   picker.value = null
@@ -272,7 +346,8 @@ function save() {
   error.value = ''
   try {
     if (props.schedule !== liveSchedule) throw new Error('课表已更新，请关闭编辑页后重新打开。')
-    const next = buildCourseEdit(sourceSchedule, props.target, grid?.mode === 'new' ? 'course' : props.scope, draft.value)
+    const repeats = canRepeat ? new Map(draft.value.meetings.map(meeting => [meeting.id, repeatFor(meeting)])) : undefined
+    const next = buildCourseEdit(sourceSchedule, props.target, canRepeat ? 'course' : props.scope, draft.value, repeats)
     if (!props.commit(next)) throw new Error('课表保存失败，修改仍在编辑页。请检查本地存储后重试。')
     emit('saved')
   } catch (cause) {
@@ -401,6 +476,15 @@ export default {
 .editor-choice-block { margin-bottom:9px; }
 .editor-choice-value { flex:1; text-align:right; min-width:0; color:#53769b; overflow-wrap:anywhere; }
 .editor-option-panel { padding:2px 0 9px; }
+.editor-repeat-panel { margin-bottom:12px; padding:0 10px 8px; border-radius:12px; background:#f1f6fb; }
+.editor-repeat-mode { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:44px; padding:0 3px; color:#344e69; font-size:13px; text-align:left; }
+.editor-repeat-mode + .editor-repeat-mode { border-top:1px solid #e3ebf4; }
+.editor-repeat-dot { box-sizing:border-box; width:16px; height:16px; border:1px solid #acbdce; border-radius:50%; }
+.editor-repeat-dot.chosen { border:5px solid var(--editor-action); background:#fff; }
+.editor-repeat-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; padding-top:3px; }
+.editor-repeat-day { display:grid; place-items:center; width:100%; min-height:44px; padding:0; border-radius:12px; color:#526b84; font-size:13px; }
+.editor-repeat-day.chosen { background:#dce9f6; color:var(--editor-action); font-weight:700; }
+.editor-repeat-end { display:block; margin:5px 3px 0; color:#5f7790; font-size:11px; line-height:1.5; }
 .editor-time { display:block; padding:0 0 8px 24px; color:#5f7790; font-size:11px; }
 .editor-time-mode { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .editor-clock-times {

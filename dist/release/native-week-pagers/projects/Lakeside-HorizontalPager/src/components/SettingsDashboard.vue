@@ -36,7 +36,7 @@
       <view class="detail-heading" :class="{ 'widget-detail-heading': section === 'widgets' }">
         <view class="detail-title-row">
           <text class="settings-title">{{ sectionInfo.title }}</text>
-          <button v-if="section === 'widgets'" class="widget-title-help" aria-label="手动添加桌面小组件" @click="showWidgetManual"><AppIcon name="info" :size="18" color="#52718c" /></button>
+          <button v-if="section === 'widgets'" class="widget-title-help" aria-label="桌面小组件帮助" @click="widgetSettingsRef?.showHelp()"><AppIcon name="info" :size="18" color="#52718c" /></button>
           <button v-if="section === 'widgets'" class="widget-title-refresh" aria-label="重新同步课表" :disabled="!widgetSettingsRef || widgetSettingsRef.syncBusy" :aria-busy="widgetSettingsRef?.syncBusy || false" @click="widgetSettingsRef?.resync()"><AppIcon name="refresh" :size="20" color="#527da8" /></button>
         </view>
         <text v-if="section !== 'widgets' && sectionInfo.description" class="settings-intro">{{ sectionInfo.description }}</text>
@@ -216,7 +216,7 @@ import NavigationMotionSetting from './NavigationMotionSetting.vue'
 import NavigationVisibilitySetting from './NavigationVisibilitySetting.vue'
 import WidgetSettings from './WidgetSettings.vue'
 import WidgetNotice from './WidgetNotice.vue'
-import { widgetManualInstructions, type WidgetNoticePayload } from '../domain/widget-guide'
+import type { WidgetNoticePayload } from '../domain/widget-guide'
 import { MAX_TEACHING_WEEKS } from '../domain/schedule'
 import { loadingVariants, type LoadingVariant } from './loading-preview'
 import { useScheduleStore } from '../stores/schedule'
@@ -243,11 +243,6 @@ const widgetId = ref<number | undefined>()
 const widgetSettingsRef = ref<InstanceType<typeof WidgetSettings> | null>(null)
 const widgetNotice = ref<WidgetNoticePayload | null>(null)
 function showWidgetNotice(value: WidgetNoticePayload): void { widgetNotice.value = value }
-function showWidgetManual(): void {
-  let brand = ''
-  try { brand = uni.getSystemInfoSync().brand || '' } catch { /* Generic instructions when device information is unavailable. */ }
-  showWidgetNotice({ title: '从桌面添加小组件', message: widgetManualInstructions(brand), tone: 'info', presentation: 'guide' })
-}
 const route = createSettingsRoute(() => store.reducedMotion, SETTINGS_ROUTE_EXIT_DURATION)
 const { section, phase: routePhase, epoch: routeEpoch } = route
 const updateMessage = ref('')
