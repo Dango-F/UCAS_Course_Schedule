@@ -3,7 +3,7 @@
     "appid" : "__UNI__F1ADC35",
     "description" : "国科大研究生的轻盈课表。非官方应用。",
     "versionName" : "1.1.1",
-    "versionCode" : 4,
+    "versionCode" : 5,
     "transformPx" : false,
     "vueVersion" : "3",
     "uniStatistics" : {

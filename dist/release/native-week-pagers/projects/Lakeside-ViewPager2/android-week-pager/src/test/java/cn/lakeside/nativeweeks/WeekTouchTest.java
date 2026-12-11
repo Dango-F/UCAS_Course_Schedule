@@ -2,6 +2,8 @@ package cn.lakeside.nativeweeks;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -171,7 +173,7 @@ public class WeekTouchTest {
         frames.put(cardContent(108, "矩阵分析", cardBlock("矩阵分析")).put("day", 1).put("action", 20)
                 .put("start", 1).put("end", 2).put("lane", 0).put("lanes", 2));
         frames.put(cardContent(32, "会议 08:45–09:15", cardBlock("会议", "08:45")).put("day", 1).put("action", 21)
-                .put("start", 0).put("end", 0).put("lane", 1).put("lanes", 2).put("top", 18).put("height", 38));
+                .put("start", 0).put("end", 0).put("lane", 1).put("lanes", 2).put("top", 18).put("height", 38).put("kindAccent", true));
         frames.put(cardContent(94, "党课", cardBlock("党课", "09:00", "–", "11:00", "教一107", "会议").put("footerStart", 3)).put("day", 2)
                 .put("action", 22).put("start", 0).put("end", 0).put("top", 70).put("height", 100));
         String longTitle = "人工智能原理：模型与算法及其应用";
@@ -190,6 +192,15 @@ public class WeekTouchTest {
         assertEquals(38f, meeting.h, 0.01f);
         assertTrue(regular.x + regular.w < meeting.x);
         assertTrue(meeting.label.contains("08:45–09:15"));
+        Bitmap grid = Bitmap.createBitmap(390, 64, Bitmap.Config.ARGB_8888);
+        scene.draw(new Canvas(grid), true, 390);
+        int center = Math.round(meeting.x + meeting.w / 2);
+        int left = (int) Math.floor(meeting.x) + 1;
+        int right = (int) Math.ceil(meeting.x + meeting.w) - 2;
+        int top = Math.round(meeting.y);
+        assertEquals(0xff426c96, grid.getPixel(center, top + 1));
+        assertNotEquals(0xff426c96, grid.getPixel(left, top + 5));
+        assertNotEquals(0xff426c96, grid.getPixel(right, top + 5));
         assertTrue(scene.labels.stream().anyMatch(label -> label.text.equals("23:00")));
         WeekScene.Label lunch = scene.labels.stream().filter(label -> label.text.startsWith("午间")).findFirst().get();
         assertEquals(382f, lunch.x + lunch.w, 0.01f);

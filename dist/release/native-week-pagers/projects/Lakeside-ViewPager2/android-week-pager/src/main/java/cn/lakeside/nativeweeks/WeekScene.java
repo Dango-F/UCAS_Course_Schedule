@@ -204,7 +204,7 @@ public final class WeekScene {
         float stroke = Math.min(2, radius);
         float inset = stroke / 2;
         canvas.save();
-        canvas.clipRect(x, y, x + w, y + radius);
+        canvas.clipRect(x, y, x + w, y + Math.min(radius, 3f));
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(stroke);
         box(x + inset, y + inset, w - stroke, h - stroke, radius - inset, color);

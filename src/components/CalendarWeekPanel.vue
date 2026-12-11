@@ -125,7 +125,7 @@ const displayColumns = computed(() => props.weekPanel.gridByDay.map((cards, dayI
 .empty-line { height:2px; width:37px; background:#d6e2ec; border-radius:2px; }.empty-line.short { width:25px; }
 .empty-title { font-size:19px; font-weight:600; }.empty-copy { font-size:12px; color:#8b9aaa; line-height:1.8; margin:12px 0 25px; }.empty-return-current { min-height:48px !important; padding:0 12px !important; border-radius:0 !important; background:transparent !important; color:#527DA8 !important; box-shadow:none !important; }.empty-demo { margin-top:10px; min-height:44px; color:#718096; font-size:12px; }
 
-.course-tile.has-kind::before { content:''; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 2px currentColor; pointer-events:none; }
+.course-tile.has-kind::before { content:''; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 2px currentColor; clip-path:inset(0 0 calc(100% - 3px)); pointer-events:none; }
 .empty-grid-intro { min-height:0; padding:12px; }
 .empty-grid-intro .empty-art { display:none; }
 .empty-grid-intro .empty-copy { margin:4px 0; }

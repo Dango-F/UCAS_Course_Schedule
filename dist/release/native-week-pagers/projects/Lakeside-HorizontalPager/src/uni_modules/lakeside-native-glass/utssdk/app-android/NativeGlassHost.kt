@@ -105,7 +105,6 @@ object NativeGlassHost {
         private val branch = contentBranch(web)
         private val parent = branch.parent as FrameLayout
         private val controls = mutableMapOf<String, SeekBar>()
-        private var launchFade = false
         private val webPosition = IntArray(2)
         private val hostPosition = IntArray(2)
         private var oldLayer: Int? = null
@@ -198,7 +197,8 @@ object NativeGlassHost {
             }
 
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-                if (!shown || launchFade) return false
+                // Tabs already have their listeners when the visual fade starts.
+                if (!shown) return false
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) call("pressed(true)")
                 val handled = super.dispatchTouchEvent(event)
                 if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -300,7 +300,7 @@ object NativeGlassHost {
             val droplet = bar.getChildAt(1) as? LiquidGlassView
             droplet?.setGlassTint(Color.rgb(227, 227, 227), tint / 100f)
             updateControls(data, scale)
-            launchFade = data.optBoolean("launchFade")
+            val launchFade = data.optBoolean("launchFade")
             val visible = data.optBoolean("visible")
             visibilityEpoch = data.optInt("epoch", 0)
             if (transparent) restoreLayer()
