@@ -16,6 +16,7 @@
 
 <p align="center">
   <img src="docs/preview/viewpager2-native-timetable.jpg" width="300" alt="第 10 周网格课表与 LiquidGlassView 导航" />
+  &emsp;
   <img src="docs/preview/viewpager2-native-list.jpg" width="300" alt="第 10 周按天排列课表与 LiquidGlassView 导航" />
 </p>
 
