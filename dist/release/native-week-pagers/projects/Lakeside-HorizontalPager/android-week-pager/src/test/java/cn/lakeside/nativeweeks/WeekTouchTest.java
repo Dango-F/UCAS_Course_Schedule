@@ -192,7 +192,7 @@ public class WeekTouchTest {
         assertEquals(38f, meeting.h, 0.01f);
         assertTrue(regular.x + regular.w < meeting.x);
         assertTrue(meeting.label.contains("08:45–09:15"));
-        Bitmap grid = Bitmap.createBitmap(390, 64, Bitmap.Config.ARGB_8888);
+        Bitmap grid = Bitmap.createBitmap(390, (int) scene.bodyHeight, Bitmap.Config.ARGB_8888);
         scene.draw(new Canvas(grid), true, 390);
         int center = Math.round(meeting.x + meeting.w / 2);
         int left = (int) Math.floor(meeting.x) + 1;
@@ -206,6 +206,13 @@ public class WeekTouchTest {
         assertEquals(382f, lunch.x + lunch.w, 0.01f);
         WeekScene.Label evening = scene.labels.stream().filter(label -> label.text.startsWith("傍晚")).findFirst().get();
         assertEquals(382f, evening.x + evening.w, 0.01f);
+        for (WeekScene.Label label : Arrays.asList(lunch, evening)) {
+            int y = Math.round(label.y + label.h / 2);
+            int x = Math.round(label.x);
+            // Both dividers end 11 units before the text, with no leading dot.
+            assertEquals(grid.getPixel(60, y), grid.getPixel(x - 15, y));
+            assertEquals(grid.getPixel(60, y - 5), grid.getPixel(x - 9, y));
+        }
         WeekScene.Label from = scene.labels.stream().filter(label -> label.text.equals("09:00")).findFirst().get();
         WeekScene.Label dash = scene.labels.stream().filter(label -> label.text.equals("–")).findFirst().get();
         WeekScene.Label until = scene.labels.stream().filter(label -> label.text.equals("11:00")).findFirst().get();

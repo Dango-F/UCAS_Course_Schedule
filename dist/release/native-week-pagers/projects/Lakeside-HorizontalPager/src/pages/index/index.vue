@@ -20,9 +20,11 @@
           </view>
         </view>
 
+          <!-- Keep the native week painted under import, just as under the editor. -->
           <CalendarNativeSwipeView :key="pagerEpoch" :glass-enabled="appearance.glassEnabled && !nativeGlassRequested" :week="store.week" :schedule="store.schedule" :view-mode="calendarView"
-          :reduced-motion="store.reducedMotion" :today-iso="todayISO" :focused-day-iso="focusedDayISO"
-          :grid-add-dismissal="gridAddDismissal" :visible="activeTab === 0 && homeVisible && importSection === 'home'" :interactive="(!launchVisible || launchInputRequested) && !panel" @input-ready="pagerInputReady = true" @first-draw="firstWeekDrawn=true" :prepare-detail-week="prepareDetailWeek"
+          :inert="importSection !== 'home' || undefined" :reduced-motion="store.reducedMotion" :today-iso="todayISO" :focused-day-iso="focusedDayISO"
+          :grid-add-dismissal="gridAddDismissal" :visible="activeTab === 0 && homeVisible"
+          :interactive="(!launchVisible || launchInputRequested) && !panel && importSection === 'home'" @input-ready="pagerInputReady = true" @first-draw="firstWeekDrawn=true" :prepare-detail-week="prepareDetailWeek"
           @week="store.setWeek($event)" @day="openDay" @group="openGroup" @grid-edit="openGridSlot" @prepare-grid-add="prepareGridAdd"
           @empty="handleEmptyAction" @demo="showDemoSchedule" @prepare-detail="prepareDetail" />
       </view>
@@ -41,8 +43,8 @@
       <LiquidGlassNavigation v-else-if="!nativeGlassRequested" :active-index="activeTab" :inert="navigationBlocked || undefined"
         :visible="activeTab !== 2 || settingsPhase !== 'open'" :reduced-motion="store.reducedMotion" @select="selectNavigation" />
       <NativeGlassNavigation v-if="nativeGlassRequested" :active-index="activeTab"
-        :launch-fade="launchVisible && launchRevealing" :returning="activeTab === 2 && settingsPhase === 'leaving'" :controls-open="homeVisible && activeTab === 2 && (settingsPhase === 'entering' || settingsPhase === 'open') && !panel && importSection === 'home'"
-        :visible="homeVisible && launchReady && (!launchVisible || launchRevealing) && !panel && importSection === 'home' && (activeTab !== 2 || settingsPhase === 'idle' || settingsPhase === 'leaving')"
+        :launch-fade="launchVisible && launchRevealing" :returning="importPhase === 'leaving' || (activeTab === 2 && settingsPhase === 'leaving')" :controls-open="homeVisible && activeTab === 2 && (settingsPhase === 'entering' || settingsPhase === 'open') && !panel && importSection === 'home'"
+        :visible="homeVisible && launchReady && (!launchVisible || launchRevealing) && !panel && (importSection === 'home' || importPhase === 'leaving') && (activeTab !== 2 || settingsPhase === 'idle' || settingsPhase === 'leaving')"
         :reduced-motion="store.reducedMotion" @select="selectNavigation" />
       <SettingsSlide v-if="importSection !== 'home'" name="import" :epoch="importEpoch" :phase="importPhase"
         class="import-route" :exit-duration="IMPORT_ROUTE_EXIT_DURATION" @running="importRoute.viewStarted" @settled="importRoute.transitionEnd">
@@ -74,7 +76,7 @@
 
     <BottomSheet :open="panel === 'conflicts'" title="这个时段有课程冲突" :reduced-motion="store.reducedMotion" @close="closePanel"><text class="section-description">所有课程都保留了，点击查看各自的上课安排。</text><button v-for="tile in conflictTiles" :key="tile.id" class="conflict-item" @click="showDetail(tile)"><view class="conflict-item-mark" :class="tile.course.color"/><view><text>{{ tile.course.name }}</text><text class="muted">{{ tile.meeting.time ? meetingTimeLabel(store.schedule.periods, [], tile.meeting.time) : tile.start + "–" + tile.end + " 节" }} · {{ tile.meeting.location }}</text></view><AppIcon name="right" :size="18"/></button></BottomSheet>
 
-    <BottomSheet :open="panel === 'grid-add'" :prepared="gridAddPrepared" :title="choosingCourse ? '选择补课课程' : '添加安排'" panel-motion compact-header style="--sheet-bottom-gap: 10px" :reduced-motion="store.reducedMotion"
+    <BottomSheet class="grid-add-sheet" :open="panel === 'grid-add'" :prepared="gridAddPrepared" :title="choosingCourse ? '选择补课课程' : '添加安排'" panel-motion compact-header style="--sheet-bottom-gap: 10px" :reduced-motion="store.reducedMotion"
       @close="closePanel" @closed="finishGridAdd">
       <view v-if="pendingSlot" class="grid-slot-summary">第 {{ pendingSlot.week }} 周 · {{ courseDays[pendingSlot.day - 1] }} · 第 {{ compactNumbers(gridSections(pendingSlot)) }} 节</view>
       <template v-if="choosingCourse">
@@ -176,11 +178,6 @@ const choosingCourse = ref(false)
 const gridEdit = ref<GridEdit>()
 const detailCoveredByEditor = computed(() => panel.value === 'edit' && !gridEdit.value)
 const gridAddDismissal = ref(0)
-// The sheet retains its slot until its real exit ends. Keep the highlight
-// behind the fading scrim for that same lifetime, including a quick reopen.
-const gridAddActive = computed(() => !!pendingSlot.value
-  || (panel.value === 'edit' && !!gridEdit.value && gridEdit.value.mode !== 'move'))
-watch(gridAddActive, active => { if (!active) gridAddDismissal.value += 1 }, { flush: 'sync' })
 const makeupCourses = computed(() => {
   const ids = new Set<string>()
   for (const meeting of store.schedule.meetings) {
@@ -273,6 +270,7 @@ function prepareGridAdd() {
   if (!panel.value && activeTab.value === 0) gridAddPrepared.value = true
 }
 function finishGridAdd() {
+  gridAddDismissal.value += 1
   pendingSlot.value = undefined
   choosingCourse.value = false
   gridAddPrepared.value = false

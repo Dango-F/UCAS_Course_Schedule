@@ -133,7 +133,7 @@ async function main() {
     assert.equal(settingsSlide.shadow,'none');
     await waitFor("document.querySelector('.settings-page')?.dataset.routePhase==='open'");
     settingsSlide.exitDuration=(await clickAndReadMotion('.settings-back','.settings-detail')).duration;
-    assert.equal(settingsSlide.exitDuration,150);
+    assert.equal(settingsSlide.exitDuration,250);
     await waitFor("!document.querySelector('.settings-detail')");
     await click('#liquid-nav-root [data-nav-index="0"]');await sleep(400);
     await waitFor("document.querySelector('#liquid-nav-root [aria-current=page]')?.dataset.navIndex==='0'");
@@ -146,12 +146,14 @@ async function main() {
     assert.equal(importMotion.shadow,'none','import page has no edge shadow');
     assert.equal(await evaluate('location.href'),originalUrl,'plus does not navigate to native/page-stack route');
     assert.equal(await evaluate("window.retainedCalendar===document.querySelector('#calendar-native-root')"),true);
+    assert.equal(await evaluate("window.retainedCalendar.dataset.visible"),'true','keep the current week painted under import');
+    assert.equal(await evaluate("window.retainedCalendar.hasAttribute('inert')"),true,'prevent input through import');
     await shot('import-open');
     const leaving=await clickAndReadMotion('.import-route .back-button','.import-route');
     assert.equal(leaving.retained,true);assert.equal(leaving.phase,'leaving');
     assert.deepEqual(leaving.offsets,[0,14]);
     importMotion.exitDuration=leaving.duration;
-    assert.equal(importMotion.exitDuration,settingsSlide.exitDuration,'import and settings use the same return duration');
+    assert.equal(importMotion.exitDuration,250,'import returns in 250ms');
     assert.equal(await evaluate("document.querySelector('.top-area').hasAttribute('inert')"),false,'plus is actionable as import starts returning');
     await waitFor("!document.querySelector('.import-route')");
     await evaluate('window.recordImport=false');
@@ -201,7 +203,7 @@ async function main() {
     assert.equal(await evaluate("document.querySelector('.import-route').classList.contains('slide-detail')"),true);
     await click('.import-route .back-button');await waitFor("!document.querySelector('.import-route')");
     assert.equal(await evaluate("document.querySelector('.settings-page').dataset.settingsSection"),'semester');
-    checks.push('settings-origin import remains shadow-free; import and settings share 14px travel, 250ms entry and 150ms return, including rapid close/reopen and Escape');
+    checks.push('settings-origin import remains shadow-free; import and settings share 14px travel and 250ms in both directions, including rapid close/reopen and Escape');
     await click('.settings-back');await waitFor("!document.querySelector('.settings-detail')");
     await click('[data-settings-entry="appearance"]');await waitFor("document.querySelector('.settings-page')?.dataset.routePhase==='open'");
     await click('[aria-label="减少动画"]');

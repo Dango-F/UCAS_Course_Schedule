@@ -1,4 +1,10 @@
 import { SyncSnapshot, GetWidgetState, UpdateWidgetOptions, ScheduleCourseRefresh, OpenCourseRefreshSettings, OpenWidgetBackgroundSettings, RequestPinWidget, ConsumePendingAction } from './interface.uts'
+import { GetCourseReminders, SetCourseReminders, OpenReminderSettings } from './interface.uts'
+export const getCourseReminders: GetCourseReminders = () => '{}'
+export const setCourseReminders: SetCourseReminders = (options) => {
+  options.complete('{}')
+}
+export const openReminderSettings: OpenReminderSettings = (_page) => false
 export const syncSnapshot: SyncSnapshot = (options) => { options.complete('{"ok":false,"revision":"","error":"unsupported"}') }
 export const getWidgetState: GetWidgetState = () => '{"supported":false,"pinSupported":false,"revision":"","cacheState":"unsupported","instances":[]}'
 export const updateWidgetOptions: UpdateWidgetOptions = (options) => { options.complete('{"ok":false}') }

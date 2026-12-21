@@ -1,11 +1,12 @@
 import { nextTick, ref } from 'vue'
 import { PANEL_ENTER_DURATION, PANEL_EXIT_DURATION } from './panel-slide'
 
-export type SettingsSection = 'home' | 'display' | 'appearance' | 'semester' | 'widgets' | 'preview' | 'about'
+export type SettingsSection = 'home' | 'display' | 'appearance' | 'semester' | 'widgets' | 'reminders' | 'preview' | 'about'
 export type SlidePhase = 'idle' | 'entering' | 'open' | 'leaving'
 export const SETTINGS_ROUTE_DURATION = PANEL_ENTER_DURATION
 export const SETTINGS_ROUTE_EXIT_DURATION = PANEL_EXIT_DURATION
-export const IMPORT_ROUTE_EXIT_DURATION = SETTINGS_ROUTE_EXIT_DURATION
+export const PAGE_RETURN_DURATION = PANEL_EXIT_DURATION
+export const IMPORT_ROUTE_EXIT_DURATION = PAGE_RETURN_DURATION
 
 export function createSettingsRoute(reducedMotion: () => boolean, exitDuration = SETTINGS_ROUTE_EXIT_DURATION) {
   const section = ref<SettingsSection>('home')

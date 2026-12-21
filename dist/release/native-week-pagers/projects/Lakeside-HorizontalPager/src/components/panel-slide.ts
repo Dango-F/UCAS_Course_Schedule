@@ -1,5 +1,5 @@
 export const PANEL_ENTER_DURATION = 250
-export const PANEL_EXIT_DURATION = 150
+export const PANEL_EXIT_DURATION = PANEL_ENTER_DURATION
 export const PANEL_OFFSET = 14
 
 // At this short distance, a zero-speed exit looks stationary at both ends.

@@ -33,12 +33,17 @@ if ($WriteUpdateManifest) {
 }
 $widgetChecks['minSdk23'] = $widgetBadging.Contains("minSdkVersion:'23'")
 $widgetChecks['nativeApiVersion5'] = $widgetManifest -match 'com\.lakeside\.widget\.API_VERSION[^\r\n]*\r?\n[^\r\n]*android:value[^\r\n]*=(?:\(type 0x10\))?(?:0x5|5)(?:\s|$)'
-$widgetComponents = @('LargeWidgetProvider','SmallWidgetProvider','WidgetPinReceiver','WidgetEnvironmentReceiver','WidgetCourseAlarmReceiver','WidgetCollectionService','WidgetEntryActivity')
+$widgetComponents = @('LargeWidgetProvider','SmallWidgetProvider','WidgetPinReceiver','WidgetEnvironmentReceiver','WidgetCourseAlarmReceiver','CourseReminderReceiver','CourseProgressService','WidgetCollectionService','WidgetEntryActivity')
 foreach ($component in $widgetComponents) { $widgetChecks["manifest.$component"] = $widgetManifest.Contains("com.lakeside.widget.$component") }
 # aapt2 can print both the decoded value and its "(Raw: ...)" copy on one line.
 $widgetChecks['widgetMetadata'] = ([regex]::Matches($widgetManifest,'(?m)^\s*A: [^\r\n]*android:name\([^)]*\)="android\.appwidget\.provider"').Count -eq 2)
 $widgetChecks['bootPermission'] = $widgetManifest.Contains('android.permission.RECEIVE_BOOT_COMPLETED')
 $widgetChecks['exactAlarmPermission'] = $widgetManifest.Contains('android.permission.SCHEDULE_EXACT_ALARM')
+$widgetChecks['notificationPermission'] = $widgetManifest.Contains('android.permission.POST_NOTIFICATIONS')
+$widgetChecks['liveUpdatePermission'] = $widgetManifest.Contains('android.permission.POST_PROMOTED_NOTIFICATIONS')
+$widgetChecks['courseServicePermission'] = $widgetManifest.Contains('"android.permission.FOREGROUND_SERVICE"')
+$widgetChecks['courseSpecialUse'] = $widgetManifest.Contains('android.permission.FOREGROUND_SERVICE_SPECIAL_USE') -and $widgetManifest.Contains('android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE')
+$widgetChecks['resource.drawable/ls_course_notification'] = $widgetResources.Contains('drawable/ls_course_notification')
 $widgetChecks['exactAlarmPermissionChangedReceiver'] = $widgetManifest.Contains('android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED')
 $widgetChecks['remoteViewsServicePermission'] = $widgetManifest.Contains('android.permission.BIND_REMOTEVIEWS')
 foreach ($resource in @('layout/ls_widget_initial_large','layout/ls_widget_initial_small','layout/ls_widget_large','layout/ls_widget_small','layout/ls_widget_small_capped','layout/ls_widget_small_extra_row','layout/ls_widget_small_compact','layout/ls_widget_small_dense','layout/ls_widget_small_medium','layout/ls_widget_course','layout/ls_widget_status_active','layout/ls_widget_status_active_static','layout/ls_widget_status_pending','layout/ls_widget_status_ended','layout/ls_widget_status_active_small','layout/ls_widget_status_active_small_static','layout/ls_widget_status_pending_small','layout/ls_widget_status_ended_small','xml/ls_widget_large_info','xml/ls_widget_small_info','drawable/ls_widget_background','drawable/ls_widget_day_button','id/ls_widget_day','id/ls_small_second','id/ls_small_content_second','id/ls_small_status','id/ls_small_third','id/ls_small_fourth','id/ls_small_line_gap','id/ls_small_edge_gap_top','id/ls_small_edge_gap_bottom','id/ls_small_one_bottom_gap','id/ls_small_content_third','id/ls_small_content_fourth','id/ls_course_status','dimen/ls_widget_default_width','dimen/ls_widget_small_spacing_cap','id/ls_small_capped_content','id/ls_small_adaptive_content','id/ls_small_more_courses','id/ls_small_extra_row','dimen/ls_widget_small_row_min')) {

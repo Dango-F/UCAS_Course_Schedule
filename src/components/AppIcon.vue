@@ -1,4 +1,9 @@
-<template><view class="app-icon" :style="{ width: size + 'px', height: size + 'px', color }"><view class="icon-art" :style="{ backgroundImage: image }" /></view></template>
+<template>
+  <view class="app-icon" :style="{ width: size + 'px', height: size + 'px', color }">
+    <view v-if="color === 'currentColor'" class="icon-art icon-mask" :style="{ maskImage: image, WebkitMaskImage: image }" />
+    <view v-else class="icon-art" :style="{ backgroundImage: image }" />
+  </view>
+</template>
 <script lang="ts">
 const paths: Record<string,string> = {
   left:'<path d="m14 6-6 6 6 6"/>', right:'<path d="m10 6 6 6-6 6"/>', down:'<path d="m6 9 6 6 6-6"/>',
@@ -15,7 +20,7 @@ const paths: Record<string,string> = {
   person:'<circle cx="12" cy="8" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/>',
   book:'<path d="M12 5v15M12 6C8 3 4 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-2-1-6-2-9 1Z"/>',
   calendar:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4m8-4v4M4 10h16m-11 4h2m3 0h2m-7 3h2"/>',
-  settings:'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="white"/><circle cx="15" cy="17" r="3" fill="white"/>',
+  settings:'<path d="M4 7h2m6 0h8M4 17h8m6 0h2"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>',
   edit:'<path d="m15 4 5 5M4 20l5-1L20 8a2 2 0 0 0-5-5L4 14Z"/>',
   copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   trash:'<path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 4v5m4-5v5"/>',
@@ -45,4 +50,5 @@ const image = computed(() => iconImage(props.name, props.color))
 <style scoped>
 .app-icon { display:inline-flex; flex-shrink:0; align-items:center; justify-content:center; }
 .icon-art { width:100%; height:100%; background-position:center; background-size:100% 100%; background-repeat:no-repeat; }
+.icon-mask { background-color:currentColor; -webkit-mask-size:100% 100%; mask-size:100% 100%; }
 </style>

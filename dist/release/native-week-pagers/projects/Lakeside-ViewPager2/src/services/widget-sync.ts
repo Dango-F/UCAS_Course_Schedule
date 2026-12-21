@@ -28,7 +28,9 @@ export const pendingWidgetAction = ref<WidgetAction | null>(null)
 export function installWidgetNative(port: WidgetNativePort): void { native = port; handledEvents.clear() }
 export function getWidgetState(): WidgetState { try { return native.getWidgetState() } catch { return unsupportedWidgetState() } }
 export function syncSavedWidgetSchedule(schedule: Schedule | null, force = false): Promise<void> {
-  if (!getWidgetState().supported) return Promise.resolve()
+  const capabilities = getWidgetState()
+  // Keep the native timetable up to date even on launchers with no widget providers.
+  if (!capabilities.supported && !capabilities.reminderSupport) return Promise.resolve()
   // Capture synchronously, before a caller can mutate its live Pinia schedule.
   let snapshot: ReturnType<typeof buildWidgetSnapshot>
   try { snapshot = buildWidgetSnapshot(schedule) } catch (error) {

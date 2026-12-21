@@ -14,12 +14,13 @@
 import { defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import SheetBackdrop from './SheetBackdrop.vue'
+import { PANEL_ENTER_DURATION } from './panel-slide'
 import NativeScrollArea from './NativeScrollArea.vue'
 export default defineComponent({
   components: { AppIcon, SheetBackdrop, NativeScrollArea },
   props: {
     open: Boolean, prepared: Boolean, suspended: Boolean, title: { type: String, required: true }, reducedMotion: Boolean, compactHeader: Boolean,
-    motionDuration: { type: Number, default: 250 }, panelMotion: Boolean
+    motionDuration: { type: Number, default: PANEL_ENTER_DURATION }, panelMotion: Boolean
   },
   emits: ['close', 'closed'],
   setup(props, { emit }) {
@@ -103,7 +104,9 @@ export default defineComponent({
 </script>
 <style scoped lang="scss">
 .sheet-backdrop,.parked-sheet-backdrop { position: fixed; inset: 0; z-index: 100; contain: strict; display: flex; align-items: flex-end; justify-content: center; }
-.parked-sheet-backdrop,.sheet-backdrop.suspended { visibility:hidden; pointer-events:none; }
+.parked-sheet-backdrop { visibility:hidden; pointer-events:none; }
+/* Keep the inert detail visible under the returning editor. */
+.sheet-backdrop.suspended { pointer-events:none; }
 .sheet-backdrop :deep(.sheet-scrim),.parked-sheet-backdrop :deep(.sheet-scrim) { position:absolute; inset:0; pointer-events:none; background:rgba(24,42,64,.28); }
 .sheet-backdrop:not([data-sheet-driver]):not(.no-motion) { opacity:0; }
 .sheet,.parked-sheet { position:relative; width: 100%; max-width: 480px; background: #fff; border-radius: 28px 28px 0 0; padding: 10px 24px calc(var(--sheet-bottom-gap, 24px) + env(safe-area-inset-bottom)); box-shadow: 0 -12px 60px #2030470c; }

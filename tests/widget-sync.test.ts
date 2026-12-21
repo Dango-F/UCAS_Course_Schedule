@@ -22,6 +22,18 @@ beforeEach(() => {
 })
 
 describe('桌面添加能力与错误反馈', () => {
+  it('没有桌面提供程序时仍为独立的课程提醒同步课表及清空操作', async () => {
+    port.getWidgetState = () => ({ ...unsupportedWidgetState(), reminderSupport: true })
+    const schedule = makeDemo('normal')
+    schedule.semester.confirmed = true
+    await syncSavedWidgetSchedule(schedule)
+    await syncSavedWidgetSchedule(null)
+    const calls = vi.mocked(port.syncSnapshot).mock.calls
+    expect(calls).toHaveLength(2)
+    expect(JSON.parse(calls[0][0]).occurrences.length).toBeGreaterThan(0)
+    expect(JSON.parse(calls[1][0]).occurrences).toEqual([])
+  })
+
   it('打开系统设置不会写入确认，用户确认后才记住', () => {
     port.openWidgetBackgroundSettings = () => true
     expect(openWidgetBackgroundSettings()).toBe(true)

@@ -135,7 +135,7 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
     }
     target.push({ day: value.day, sections: uniqueNumbers(value.sections), weeks: uniqueNumbers(value.weeks), location: place(value.location) });
   }
-  function meetingFromValues(values) {
+  function meetingFromValues(values, creditIndex) {
     var time = null, weekValues = [], timeIndex = -1, weekIndex = -1;
     for (var i = 0; i < values.length; i++) {
       if (!time) { time = timeValue(values[i]); if (time) timeIndex = i; }
@@ -145,7 +145,7 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
     var location = '';
     for (var candidateIndex = 0; candidateIndex < values.length; candidateIndex++) {
       var candidate = clean(values[candidateIndex], '', 120);
-      if (candidateIndex !== timeIndex && candidateIndex !== weekIndex && looksLocation(candidate)) { location = candidate; break; }
+      if (candidateIndex !== timeIndex && candidateIndex !== weekIndex && candidateIndex !== creditIndex && looksLocation(candidate)) { location = candidate; break; }
     }
     return { day: time.day, sections: time.sections, weeks: weekValues, location: place(location) };
   }
@@ -171,15 +171,23 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
     for (var i = 0; i < target.length; i++) if (target[i].name === value.name && (!value.code || !target[i].code || target[i].code === value.code)) { existing = target[i]; break; }
     if (!existing) { existing = { name: value.name, teacher: '教师待确认', meetings: [] }; if (value.code) existing.code = value.code; target.push(existing); }
     if (!existing.code && value.code) existing.code = value.code;
+    if (existing.credits === undefined && value.credits !== undefined) existing.credits = value.credits;
     for (var j = 0; j < value.meetings.length; j++) addMeeting(existing.meetings, value.meetings[j]);
   }
   function coursesFromRows(doc) {
-    var rows = doc.querySelectorAll('tr'), courses = [], previous = '';
+    var rows = doc.querySelectorAll('tr'), courses = [], previous = '', header = null, table = null;
     for (var i = 0; i < rows.length; i++) {
-      var values = cells(rows[i]), meeting = meetingFromValues(values), name = courseName(values, rows[i]) || previous;
+      var values = cells(rows[i]), currentTable = rows[i].closest && rows[i].closest('table');
+      if (table !== currentTable) { header = null; table = currentTable; }
+      var columns = metaHeader(values);
+      if (columns) { header = columns; continue; }
+      var creditIndex = header && values.length === header.count ? header.credits : -1;
+      var meeting = meetingFromValues(values, creditIndex), name = courseName(values, rows[i]) || previous;
+      if (creditIndex >= 0 && usefulName(values[header.name])) name = values[header.name];
       if (!meeting || !name) continue;
       var code = courseCode(values, rows[i]), item = { name: name, teacher: '教师待确认', meetings: [meeting] };
       if (code) item.code = code;
+      if (creditIndex >= 0) item.credits = readCredits(header.creditKey, values[creditIndex]);
       addCourse(courses, item); previous = name;
     }
     return courses;
@@ -269,7 +277,48 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
     var code = field(doc, ['课程编码', '课程代码', '课程号']), meetings = [], groups = detailMeetingGroups(doc);
     for (var i = 0; i < groups.length; i++) { var time = timeValue(groups[i].time), list = weeks(groups[i].weeks); if (time && list.length) addMeeting(meetings, { day: time.day, sections: time.sections, weeks: list, location: place(groups[i].location) }); }
     if (!meetings.length) { var rows = doc.querySelectorAll('tr'); for (var r = 0; r < rows.length; r++) addMeeting(meetings, meetingFromValues(cells(rows[r]))); }
-    var parsed = { name: name, teacher: '教师待确认', meetings: meetings }; if (code) parsed.code = code; return parsed;
+    var parsed = { name: name, teacher: '教师待确认', meetings: meetings };
+    if (code) parsed.code = code;
+    var credits = detailCredits(doc);
+    if (credits !== undefined) parsed.credits = credits;
+    return parsed;
+  }
+
+  function creditKey(value) {
+    var key = normalized(value).replace(/／/g, '/').replace(/学时/g, '课时');
+    return /^(?:课程)?学分$/.test(key) ? '学分' : /^(?:课时\/?学分|学分\/?课时)$/.test(key) ? key : '';
+  }
+  function readCredits(key, value) {
+    var text = clean(value, '', 80).replace(/／/g, '/');
+    // A lone number in a combined column can be the contact hours alone.
+    if (key !== '学分') {
+      var parts = text.indexOf('/') >= 0 ? text.split(/\s*\/\s*/) : text.split(/\s+/);
+      if (parts.length !== 2) return undefined;
+      text = parts[key.indexOf('学分') === 0 ? 0 : 1];
+    }
+    var match = text.match(/^(\d+(?:\.\d+)?)\s*(?:学分)?$/);
+    return match && Number(match[1]) <= 100 ? Number(match[1]) : undefined;
+  }
+  function detailCredits(doc) {
+    var rows = doc.querySelectorAll('tr');
+    for (var i = 0; i < rows.length; i++) {
+      var values = cells(rows[i]);
+      for (var j = 0; j + 1 < values.length; j++) {
+        var key = creditKey(values[j]);
+        if (key) {
+          var credits = readCredits(key, values[j + 1]);
+          if (credits !== undefined) return credits;
+        }
+      }
+    }
+    var lines = String(doc.body && (doc.body.innerText || doc.body.textContent) || '').split(/\n+/);
+    for (var k = 0; k < lines.length; k++) {
+      var field = lines[k].match(/^\s*([^:：]+)[:：]\s*(.+)$/);
+      if (field && creditKey(field[1])) {
+        var value = readCredits(creditKey(field[1]), field[2]);
+        if (value !== undefined) return value;
+      }
+    }
   }
 
   function usefulMetaName(value) {
@@ -282,7 +331,7 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
   }
   function metaDegree(value) { var text = clean(value, '', 40).replace(/\s+/g, ''); if (/^是/.test(text)) return true; if (/^否/.test(text)) return false; return undefined; }
   function metaHeader(values) {
-    var header = { name: -1, code: -1, teacher: -1, degree: -1, exam: -1 };
+    var header = { name: -1, code: -1, teacher: -1, degree: -1, exam: -1, credits: -1, creditKey: '', count: values.length };
     for (var i = 0; i < values.length; i++) {
       var key = normalized(values[i]);
       if (header.name < 0 && /课程名称|课程名/.test(key)) header.name = i;
@@ -290,8 +339,10 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
       if (header.teacher < 0 && /主讲教师|授课教师|任课教师|首席教授/.test(key)) header.teacher = i;
       if (header.degree < 0 && /学位课|是否学位/.test(key)) header.degree = i;
       if (header.exam < 0 && /考试方式/.test(key)) header.exam = i;
+      var credit = creditKey(key);
+      if (credit && (header.credits < 0 || credit === '学分')) { header.credits = i; header.creditKey = credit; }
     }
-    return header.name >= 0 && (header.code >= 0 || header.teacher >= 0 || header.degree >= 0 || header.exam >= 0) ? header : null;
+    return header.name >= 0 && (header.code >= 0 || header.teacher >= 0 || header.degree >= 0 || header.exam >= 0 || header.credits >= 0) ? header : null;
   }
   function addMeta(target, value) {
     if (!value || !value.name) return;
@@ -302,6 +353,7 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
     if (!existing.teacher && value.teacher) existing.teacher = value.teacher;
     if (existing.isDegreeCourse === undefined && value.isDegreeCourse !== undefined) existing.isDegreeCourse = value.isDegreeCourse;
     if (!existing.exam && value.exam) existing.exam = value.exam;
+    if (existing.credits === undefined && value.credits !== undefined) existing.credits = value.credits;
   }
   function courseMetaRows(doc) {
     var tables = doc.querySelectorAll('table'), records = [];
@@ -318,6 +370,7 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
         if (header.teacher >= 0 && usefulMetaTeacher(values[header.teacher])) record.teacher = clean(values[header.teacher], '', 100);
         if (header.degree >= 0) { var degree = metaDegree(values[header.degree]); if (degree !== undefined) record.isDegreeCourse = degree; }
         if (header.exam >= 0) { var exam = clean(values[header.exam], '', 80); if (exam && !/^(?:考试方式|暂无|未安排|待定|请选择|无|-|—|——)$/.test(exam)) record.exam = exam; }
+        if (header.credits >= 0) record.credits = readCredits(header.creditKey, values[header.credits]);
         addMeta(records, record);
       }
     }

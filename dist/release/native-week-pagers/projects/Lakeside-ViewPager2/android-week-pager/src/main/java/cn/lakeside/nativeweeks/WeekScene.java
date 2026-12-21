@@ -146,19 +146,17 @@ public final class WeekScene {
             center(period.optString("start"),0,y+14,38,9,8,400,0xffacb6c2);
             center(period.optString("end"),0,y+24,38,9,8,400,0xffacb6c2);
         }
-        divider(offset+240,"午间 · 慢下来，好好吃饭",false);
-        divider(offset+572,"傍晚 · 留住一刻湖光",true);
+        divider(offset+240,"午间 · 慢下来，好好吃饭");
+        divider(offset+572,"傍晚 · 留住一刻湖光");
         JSONArray cards=data.getJSONArray("cards");
         for(int i=0;i<cards.length();i++)card(item(cards,i),emptyHeight,col);
         return emptyHeight+body;
     }
-    private void divider(float y, String title, boolean showDot) {
+    private void divider(float y, String title) {
         float textWidth = textWidth(title, 8, 400) + title.length() * .5f;
         float textX = width - 8 - textWidth;
-        float dotX = textX - 10;
-        float lineEnd = (showDot ? dotX : textX) - 11;
+        float lineEnd = textX - 11;
         box(46, y + 15.5f, Math.max(0, lineEnd - 46), 1, 0, 0xfff0f3f7);
-        if (showDot) box(dotX, y + 14.5f, 3, 3, 2, 0xffbdcbd7);
         text(title, textX, y, textWidth, 32, 8, 32, 400, 0xffa5b0bd, 1, true);
         labels.get(labels.size() - 1).tracking = .5f;
     }

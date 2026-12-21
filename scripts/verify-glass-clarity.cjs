@@ -313,7 +313,8 @@ async function main() {
       assert.equal(dimensions.realSelection.height,dimensions.previewSelection.height,'resting selector height matches preview');
       assert.equal(await evaluate('document.documentElement.scrollWidth'),width);
       assert.ok(await evaluate("document.querySelector('.clarity-slider').getBoundingClientRect().height")>=44);
-      assert.equal(await evaluate("getComputedStyle(document.querySelector('#liquid-nav-root .nav-item')).color"),'rgb(32, 33, 38)');
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('#liquid-nav-root .nav-item:not(.active)')).color"),'rgb(0, 0, 0)');
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('#liquid-nav-root .nav-item.active')).color"),'rgb(29, 79, 159)');
       await shot('settings-'+width);
     }
     await evaluate("document.activeElement?.blur()");

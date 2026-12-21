@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Center the lake artwork on the system track without shifting the small notification icon. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ls_course_notification"
+    android:insetTop="-1dp"
+    android:insetBottom="1dp" />

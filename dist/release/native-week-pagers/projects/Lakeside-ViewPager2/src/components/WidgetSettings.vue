@@ -5,7 +5,7 @@
       <button @click="configureBackground"><text>去设置后台运行</text></button>
     </view>
     <view v-if="setupNotices.showCourseRefreshNotice" class="course-refresh-permission">
-      <text>为本应用开启「闹钟和提醒」，让卡片按上下课时间自动刷新。</text>
+      <text>开启「闹钟和提醒」，让卡片在每天零点和上下课时自动刷新。</text>
       <button @click="enableCourseRefresh"><text>去设置闹钟</text></button>
     </view>
     <view class="widget-showcase">
@@ -167,7 +167,7 @@ function add(kind: WidgetKind): void {
   if (state.value.pinSupported && !state.value.instances.length) {
     emit('notice', {
       title: '添加桌面小组件',
-      message: '桌面卡片按上下课时间自动刷新。如果清理后台后漏刷，可在本页为本应用设置后台运行，并确认「闹钟和提醒」已开启。',
+      message: '桌面卡片在每天零点和上下课时自动刷新。如果清理后台后漏刷，可在本页为本应用设置后台运行，并确认「闹钟和提醒」已开启。',
       tone: 'info',
       presentation: 'guide',
       action: { label: '继续添加', run: () => pin(kind) },

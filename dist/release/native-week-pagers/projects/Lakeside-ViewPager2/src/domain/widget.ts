@@ -9,6 +9,7 @@ export interface WidgetState {
   supported: boolean; pinSupported: boolean; revision: string; cacheState: string; instances: WidgetInstance[]
   availability?: WidgetAvailability; registeredKinds?: WidgetKind[]; packageName?: string; nativeVersion?: number
   courseRefreshNeedsPermission?: boolean
+  reminderSupport?: boolean
   widgetBackgroundGuide?: string
   nextCourseRefresh?: string
 }

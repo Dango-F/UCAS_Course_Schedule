@@ -37,6 +37,7 @@ describe('native reading Bitmap decoding', () => {
     const root = f.nodes.get('__lakeside_reading_backdrop__')
     expect(root.children[0].src.startsWith(prefix)).toBe(true)
     expect(root.children[0].style.cssText).toContain('filter:blur(1.2px)')
+    expect(root.children[0].style.cssText).toContain('inset:0;width:100%;height:100%')
     expect(f.acks.size).toBe(0)
     f.paint()
     expect(f.acks.get('__lakeside_backdrop_ready__:reading')).toBe('ready')

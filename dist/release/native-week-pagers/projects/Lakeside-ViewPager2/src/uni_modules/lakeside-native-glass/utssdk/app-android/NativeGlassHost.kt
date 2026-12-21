@@ -1,6 +1,7 @@
 package cn.lakeside.nativeglass
 
 import android.app.Activity
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -16,8 +17,10 @@ import android.view.ViewOutlineProvider
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.example.liquidglass.GlassMaterial
 import com.example.liquidglass.LiquidGlassTabBar
 import com.example.liquidglass.LiquidGlassView
@@ -160,6 +163,26 @@ object NativeGlassHost {
 
             fun useLightPageContrast() = onAppearanceChanged(true)
 
+            // The library reapplies translucent inactive tints on both events.
+            override fun onAppearanceChanged(isOverLight: Boolean) {
+                super.onAppearanceChanged(isOverLight)
+                tintInactiveTabs()
+            }
+
+            fun tintInactiveTabs() {
+                val row = getChildAt(0) as? LinearLayout ?: return
+                for (index in 0 until row.childCount) {
+                    if (index == selectedIndex) continue
+                    val tab = row.getChildAt(index) as? LinearLayout ?: continue
+                    for (child in 0 until tab.childCount) {
+                        when (val view = tab.getChildAt(child)) {
+                            is ImageView -> view.imageTintList = ColorStateList.valueOf(Color.BLACK)
+                            is TextView -> view.setTextColor(Color.BLACK)
+                        }
+                    }
+                }
+            }
+
             override fun draw(canvas: Canvas) {
                 if (drawFailed) return
                 try {
@@ -235,6 +258,7 @@ object NativeGlassHost {
             bar.enableChromaticDispersion = true
             bar.enableEdgeHighlight = true
             bar.enableAdaptiveTint = false
+            bar.selectedTintColor = Color.rgb(29, 79, 159)
             bar.useLightPageContrast()
             bar.backdropSource = parent
             // The droplet retains the upstream lens, drag, stretch and settle behavior.
@@ -259,6 +283,7 @@ object NativeGlassHost {
                 }
             }
             bar.onTabSelected = { index ->
+                bar.tintInactiveTabs()
                 if (!applying && shown) call("selected($index)")
             }
             bar.visibility = View.INVISIBLE
@@ -314,7 +339,7 @@ object NativeGlassHost {
             val returning = data.optBoolean("returning")
             if (visible && !shown && (launchFade || returning) && !quiet) {
                 bar.alpha = 0f
-                bar.animate().alpha(1f).setDuration(if (launchFade) 220L else 150L).start()
+                bar.animate().alpha(1f).setDuration(if (launchFade) 220L else data.optLong("returnDuration", 250L)).start()
             } else if (!visible || (!launchFade && !returning)) {
                 bar.animate().cancel()
                 bar.alpha = 1f

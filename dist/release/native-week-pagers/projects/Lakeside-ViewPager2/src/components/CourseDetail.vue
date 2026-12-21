@@ -1,9 +1,18 @@
 <template>
   <view class="course-detail">
     <view class="detail-banner" :class="tile.course.color">
-      <text class="detail-kicker">{{ demo ? '示例课程' : tile.course.origin === 'ucas' ? '教务课程' : '手动课程' }} · {{ schedule.semester.name }}</text>
-      <text class="detail-title">{{ tile.course.name }}</text>
-      <text v-if="courseFacts" class="detail-facts">{{ courseFacts }}</text>
+      <view class="detail-summary">
+        <text class="detail-kicker">{{ demo ? '示例课程' : tile.course.origin === 'ucas' ? '教务课程' : '手动课程' }} · {{ schedule.semester.name }}</text>
+        <text class="detail-title">{{ tile.course.name }}</text>
+        <text v-if="courseFacts" class="detail-facts">{{ courseFacts }}</text>
+      </view>
+      <view v-if="showCredits" class="detail-credits">
+        <template v-if="course.credits !== undefined">
+          <text class="detail-credit-value">{{ course.credits }}</text>
+          <text>学分</text>
+        </template>
+        <text v-else class="detail-credit-missing">学分待补充</text>
+      </view>
     </view>
 
     <view v-if="action === 'delete'" class="detail-remove">
@@ -74,11 +83,16 @@ function resetActions() { action.value = 'none'; deleteScope.value = 'week' }
 defineExpose({ resetActions })
 watch(() => [props.tile.id, props.week], () => { action.value = 'none' })
 const course = computed(() => props.schedule.courses.find(item => item.id === props.tile.course.id) || props.tile.course)
-const courseFacts = computed(() => [
-  course.value.isDegreeCourse === undefined ? '' : course.value.isDegreeCourse ? '学位课' : '非学位课',
-  course.value.credits === undefined ? '' : `${course.value.credits} 学分`,
-  course.value.exam,
-].filter(Boolean).join(' · '))
+const showCredits = computed(() => props.tile.meeting.kind !== 'meeting' && props.tile.meeting.kind !== 'activity')
+function formatCourseFacts(includeCredits: boolean) {
+  const { isDegreeCourse, credits, exam } = course.value
+  return [
+    isDegreeCourse === undefined ? '' : isDegreeCourse ? '学位课' : '非学位课',
+    includeCredits && showCredits.value && credits !== undefined ? `${credits} 学分` : '',
+    exam,
+  ].filter(Boolean).join(' · ')
+}
+const courseFacts = computed(() => formatCourseFacts(false))
 const meetings = computed(() => meetingsForCourse(props.schedule, course.value.id))
 const deleteOptions = computed(() => {
   const { meeting } = props.tile
@@ -95,7 +109,8 @@ function openDelete() {
 function copy(full: boolean) {
   const lines = [course.value.name]
   if (full) {
-    if (courseFacts.value) lines.push(courseFacts.value)
+    const facts = formatCourseFacts(true)
+    if (facts) lines.push(facts)
     for (const meeting of meetings.value) {
       const timing = `${courseDays[meeting.day - 1]} · 第 ${compactNumbers(meeting.weeks)} 周 · ${meetingSectionLabel(meeting)}`
       lines.push([meeting.kind && meetingKindLabels[meeting.kind], timing, meetingTimeLabel(props.schedule.periods, meeting.sections, meeting.time), meeting.location, meeting.teacher || course.value.teacher, meeting.note].filter(Boolean).join(' · '))
@@ -109,7 +124,11 @@ function copy(full: boolean) {
 
 <style scoped lang="scss">
 .course-detail { --detail-divider:#e2eaf4; --detail-action:#315d89; --detail-danger:#a04443; }
-.detail-banner { display:grid; gap:6px; padding:2px 0 2px 12px; border-left:3px solid currentColor; }
+.detail-banner { display:flex; align-items:center; gap:12px; padding:2px 0 2px 12px; border-left:3px solid currentColor; }
+.detail-summary { flex:1; min-width:0; display:grid; gap:6px; overflow-wrap:anywhere; }
+.detail-credits { display:flex; align-items:baseline; gap:5px; flex-shrink:0; margin-right:8px; white-space:nowrap; font-size:14px; font-weight:550; line-height:1.2; }
+.detail-credit-value { font-size:28px; font-weight:700; font-variant-numeric:tabular-nums; }
+.detail-credit-missing { font-size:13px; font-weight:400; color:#627891; }
 .detail-banner.blue { color:#315a86; }
 .detail-banner.teal { color:#336d64; }
 .detail-banner.purple { color:#674f8f; }
@@ -155,5 +174,9 @@ function copy(full: boolean) {
 .detail-remove-actions .detail-button { min-width:44px; }
 .detail-confirm { color:var(--detail-danger); font-weight:690; }
 .detail-error { display:block; margin:6px 0; color:var(--detail-danger); font-size:12px; }
-@media (max-width:360px) { .detail-title { font-size:20px; } }
+@media (max-width:360px) {
+  .detail-title { font-size:20px; }
+  .detail-credits { margin-right:0; gap:4px; font-size:13px; }
+  .detail-credit-value { font-size:25px; }
+}
 </style>

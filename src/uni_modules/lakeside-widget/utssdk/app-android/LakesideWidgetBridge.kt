@@ -22,6 +22,7 @@ object LakesideWidgetBridge {
         executor.execute {
             val result = try {
                 val snapshot = WidgetRepository(context).write(raw)
+                CourseReminders.reconcile(context, snapshot)
                 val registered = WidgetUpdates.reconcile(context, refresh = true)
                 JSONObject().put("ok", true).put("revision", snapshot.revision).put("courseRefreshReady", registered)
             } catch (_: Exception) { JSONObject().put("ok", false).put("revision", "").put("error", "小组件数据未能保存") }
@@ -32,6 +33,7 @@ object LakesideWidgetBridge {
         WidgetRepository(context).state()
     } catch (_: Exception) {
         JSONObject().put("supported", false).put("pinSupported", false).put("availability", "bridge_error")
+            .put("reminderSupport", true)
             .put("nativeVersion", WidgetCapabilities.API_VERSION).put("packageName", context.packageName).put("revision", "")
             .put("cacheState", "error").put("instances", JSONArray()).toString()
     }
@@ -51,10 +53,23 @@ object LakesideWidgetBridge {
     }
     @JvmStatic fun scheduleCourseRefresh(context: Context, complete: (String) -> Unit) {
         executor.execute {
+            CourseReminders.reconcile(context)
             val ok = try { WidgetUpdates.reconcile(context) } catch (_: Exception) { false }
             main.post { complete(JSONObject().put("ok", ok).toString()) }
         }
     }
+    @JvmStatic fun getCourseReminders(context: Context): String = CourseReminders.status(context)
+
+    @JvmStatic fun setCourseReminders(context: Context, raw: String, complete: (String) -> Unit) {
+        executor.execute {
+            val result = try { CourseReminders.save(context, raw) } catch (_: Exception) { "{}" }
+            main.post { complete(result) }
+        }
+    }
+
+    @JvmStatic fun openReminderSettings(context: Context, page: String): Boolean =
+        CourseReminders.openSettings(context, page)
+
     @JvmStatic fun openWidgetBackgroundSettings(context: Context): Boolean =
         WidgetBackgroundSettings.current().open(context)
 

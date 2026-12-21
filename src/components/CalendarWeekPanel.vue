@@ -18,7 +18,7 @@
         <text v-if="weekPanel.gridLateTime" class="extra-grid-clock number at-end">{{ weekPanel.gridLateTime }}</text>
         <view v-for="period in store.schedule.periods" :key="period.section" class="grid-row" :data-section="period.section" :style="{ top: weekPanel.gridLeading + rowTop(period.section) + 'px', height: rowHeight + 'px' }"><view class="period-label"><text class="period-number number">{{ String(period.section).padStart(2,'0') }}</text><text class="period-time number">{{ period.start }}</text><text class="period-time number">{{ period.end }}</text></view></view>
         <view class="break-row" :style="{ top: weekPanel.gridLeading + 4 * rowHeight + 'px' }"><view class="break-line"/><text>午间 · 慢下来，好好吃饭</text></view>
-        <view class="break-row" :style="{ top: weekPanel.gridLeading + 9 * rowHeight + breakHeight + 'px' }"><view class="break-line"/><view class="break-dot"/><text>傍晚 · 留住一刻湖光</text></view>
+        <view class="break-row" :style="{ top: weekPanel.gridLeading + 9 * rowHeight + breakHeight + 'px' }"><view class="break-line"/><text>傍晚 · 留住一刻湖光</text></view>
         <view class="course-layer">
           <view v-for="(cards, dayIndex) in displayColumns" :key="dayIndex" class="course-column">
             <button v-for="card in cards" :key="card.key" class="course-tile" :class="card.classes" :style="card.style" :data-grid-tiles="card.dragTiles" :aria-label="card.label" @click="$emit('group', card.group)">
@@ -97,7 +97,6 @@ const displayColumns = computed(() => props.weekPanel.gridByDay.map((cards, dayI
 .grid-session.afternoon { top:272px; height:300px; }
 .grid-session.evening { top:604px; height:240px; }
 .break-row { position:absolute; left:46px; right:0; height:32px; display:flex; align-items:center; gap:7px; color:#a5b0bd; font-size:8px; letter-spacing:.5px; }
-.break-dot { width:3px; height:3px; background:#bdcbd7; border-radius:50%; }
 .break-line { height:1px; flex:1; background:#f0f3f7; margin-right:4px; }
 .course-layer { position:absolute; left:38px; right:0; top:0; bottom:0; display:flex; pointer-events:none; }
 .course-column { flex:1; min-width:0; position:relative; }

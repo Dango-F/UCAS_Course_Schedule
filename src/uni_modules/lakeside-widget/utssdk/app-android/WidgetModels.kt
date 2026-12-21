@@ -11,6 +11,7 @@ internal object WidgetClock {
     private val zone = TimeZone.getTimeZone("Asia/Shanghai")
     fun format(time: Long, pattern: String): String = SimpleDateFormat(pattern, Locale.SIMPLIFIED_CHINESE).apply { timeZone = zone }.format(Date(time))
     fun date(time: Long): String = format(time, "yyyy-MM-dd")
+    fun nextMidnight(time: Long): Long = midnight(date(time)) + 86_400_000L
     fun midnight(date: String): Long {
         require(Regex("\\d{4}-\\d{2}-\\d{2}").matches(date))
         val parser = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { timeZone = zone; isLenient = false }
@@ -136,14 +137,15 @@ internal object WidgetCourseBoundaries {
 
     fun next(snapshot: WidgetSnapshot?, after: Long): Long? {
         if (snapshot?.semester?.confirmed != true) return null
-        var next: Long? = null
+        // A date change updates both cards, even on consecutive days without classes.
+        var next = WidgetClock.nextMidnight(after)
         for (course in snapshot.courses) {
             val boundary = when {
                 course.start > after -> course.start
                 course.end > after -> course.end
                 else -> continue
             }
-            if (next == null || boundary < next) next = boundary
+            if (boundary < next) next = boundary
         }
         return next
     }

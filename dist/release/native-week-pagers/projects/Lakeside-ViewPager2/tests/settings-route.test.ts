@@ -99,8 +99,10 @@ describe('settings page stack', () => {
     expect(route.section.value).toBe('home')
     route.dispose()
   })
-  it('uses the settings return duration for import and settles if transition events are missing', async () => {
-    expect(IMPORT_ROUTE_EXIT_DURATION).toBe(SETTINGS_ROUTE_EXIT_DURATION)
+  it('uses 250ms in both directions for import and settles if transition events are missing', async () => {
+    expect(IMPORT_ROUTE_EXIT_DURATION).toBe(250)
+    expect(SETTINGS_ROUTE_EXIT_DURATION).toBe(250)
+    expect(IMPORT_ROUTE_EXIT_DURATION).toBe(SETTINGS_ROUTE_DURATION)
     const route = createSettingsRoute(() => false, IMPORT_ROUTE_EXIT_DURATION)
     route.open('preview'); await nextTick()
     vi.advanceTimersByTime(SETTINGS_ROUTE_DURATION)
@@ -108,7 +110,7 @@ describe('settings page stack', () => {
     vi.advanceTimersByTime(160)
     expect(route.phase.value).toBe('open')
     route.back()
-    vi.advanceTimersByTime(SETTINGS_ROUTE_EXIT_DURATION)
+    vi.advanceTimersByTime(IMPORT_ROUTE_EXIT_DURATION)
     expect(route.section.value).toBe('preview')
     vi.advanceTimersByTime(48)
     expect(route.section.value).toBe('home')

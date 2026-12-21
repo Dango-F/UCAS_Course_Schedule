@@ -10,12 +10,12 @@ export const demoSchedule: Schedule = {
   version: 1,
   semester: { id:'demo-2026-autumn', name:'2026 秋季学期', monday:'2026-08-31', weeks:20, campus:'雁栖湖校区', confirmed:false },
   courses: [
-    { id:'math', name:'矩阵分析', teacher:'示例教师 · 陈老师', isDegreeCourse:true, exam:'闭卷笔试', color:'blue', origin:'demo' },
-    { id:'english', name:'硕士学位英语', teacher:'示例教师 · 李老师', isDegreeCourse:true, exam:'闭卷笔试', color:'teal', origin:'demo' },
-    { id:'ml', name:'机器学习', teacher:'示例教师 · 王老师', isDegreeCourse:true, exam:'开卷考试', color:'purple', origin:'demo' },
-    { id:'politics', name:'新时代中国特色社会主义理论与实践', teacher:'示例教师 · 张老师', isDegreeCourse:false, exam:'课程论文', color:'apricot', origin:'demo' },
-    { id:'science', name:'科学计算', teacher:'示例教师 · 周老师', isDegreeCourse:true, exam:'闭卷笔试', color:'blue', origin:'demo' },
-    { id:'writing', name:'学术道德与学术写作规范', teacher:'示例教师 · 刘老师', isDegreeCourse:false, exam:'读书报告', color:'teal', origin:'demo' },
+    { id:'math', name:'矩阵分析', teacher:'示例教师 · 陈老师', isDegreeCourse:true, credits:3, exam:'闭卷笔试', color:'blue', origin:'demo' },
+    { id:'english', name:'硕士学位英语', teacher:'示例教师 · 李老师', isDegreeCourse:true, credits:2, exam:'闭卷笔试', color:'teal', origin:'demo' },
+    { id:'ml', name:'机器学习', teacher:'示例教师 · 王老师', isDegreeCourse:true, credits:3, exam:'开卷考试', color:'purple', origin:'demo' },
+    { id:'politics', name:'新时代中国特色社会主义理论与实践', teacher:'示例教师 · 张老师', isDegreeCourse:false, credits:2, exam:'课程论文', color:'apricot', origin:'demo' },
+    { id:'science', name:'科学计算', teacher:'示例教师 · 周老师', isDegreeCourse:true, credits:2.5, exam:'闭卷笔试', color:'blue', origin:'demo' },
+    { id:'writing', name:'学术道德与学术写作规范', teacher:'示例教师 · 刘老师', isDegreeCourse:false, credits:1, exam:'读书报告', color:'teal', origin:'demo' },
   ],
   meetings: [
     { id:'m1', courseId:'math', day:1, sections:[1,2], weeks, location:'教一楼 201' },

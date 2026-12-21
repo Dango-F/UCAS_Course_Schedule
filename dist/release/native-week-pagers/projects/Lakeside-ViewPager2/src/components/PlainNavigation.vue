@@ -6,7 +6,7 @@
       <view class="glass-selection" aria-hidden="true"><view><view class="plain-sheen" /></view></view>
       <button v-for="(item, index) in items" :key="item.label" class="nav-item" :class="{ active: index === activeIndex }"
         :data-nav-index="index" :aria-label="item.aria" :aria-current="index === activeIndex ? 'page' : undefined" :tabindex="visible ? 0 : -1">
-        <AppIcon :name="item.icon" :size="25" color="#202126" /><text>{{ item.label }}</text>
+        <AppIcon :name="item.icon" :size="25" color="currentColor" /><text>{{ item.label }}</text>
       </button>
     </view>
     <button class="glass-wake" aria-label="显示导航栏"><view/></button>

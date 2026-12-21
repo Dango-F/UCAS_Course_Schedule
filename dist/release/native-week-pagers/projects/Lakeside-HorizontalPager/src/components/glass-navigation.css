@@ -19,7 +19,7 @@
 .liquid-nav[data-nav-idle="true"] .glass-bar { transform:translateY(9px);pointer-events:none;visibility:hidden;transition-delay:0s,220ms; }
 .liquid-nav .glass-surface { transition:background-color 200ms ease,box-shadow 200ms ease,opacity 150ms ease; }
 .liquid-nav .glass-edge,.liquid-nav .glass-selection > view { transition:opacity 150ms ease; }
-.liquid-nav .nav-item { transition:color 200ms ease,opacity 150ms ease; }
+.liquid-nav .nav-item { transition:color 150ms ease,opacity 150ms ease; }
 .liquid-nav[data-nav-idle="true"] .glass-surface,
 .liquid-nav[data-nav-idle="true"] .glass-edge,
 .liquid-nav[data-nav-idle="true"] .glass-selection > view,
@@ -54,8 +54,9 @@
 /* Clarity remains user-controlled; contact no longer removes/repaints tint. */
 .glass-selection > view::before { content:''; position:absolute; inset:0; border-radius:inherit; background:rgba(227,227,227,var(--glass-selection-alpha,.04)); transition:background-color 200ms ease; pointer-events:none; }
 .glass-selection > view::after { content:''; position:absolute; inset:0; border-radius:inherit; opacity:var(--glass-press,0); box-shadow:inset 0 1px 1px #ffffffde,inset 0 -1px 2px #34405626,0 2px 5px #24324a16; pointer-events:none; }
-.nav-item { position:relative; flex:1; min-width:0; min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11px; font-weight:500; border-radius:28px; color:#202126; touch-action:none; -webkit-tap-highlight-color:transparent; }
-.nav-item.active, .nav-item[aria-pressed="true"] { font-weight:650; }.nav-item:active { opacity:1; }.nav-item:focus-visible { z-index:2; outline:2px solid #527da8; outline-offset:-3px; }
+.glass-bar .nav-item { position:relative; flex:1; min-width:0; min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11px; font-weight:500; border-radius:28px; color:#000; touch-action:none; -webkit-tap-highlight-color:transparent; }
+.glass-bar .nav-item.active, .glass-bar .nav-item[aria-pressed="true"] { color:#1d4f9f; font-weight:650; }
+.nav-item:active { opacity:1; }.nav-item:focus-visible { z-index:2; outline:2px solid #527da8; outline-offset:-3px; }
 .glass-selection > view { transform-origin:var(--hop-origin,50% 50%); }
 /* Inflation adds a rim, not an opaque white surface over the live backdrop. */
 .is-hop .glass-selection > view::after { box-shadow:inset 0 1px 1px #ffffffd9,inset 0 -1px 2px #ffffff40,0 5px 16px #29425e1a; }

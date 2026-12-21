@@ -248,13 +248,12 @@ internal class WidgetRenderer(private val context: Context) {
         metaText(view, "ls_course_meta", listOfNotNull(if (options.location) course.location.ifBlank { "地点待确认" } else null,
             if (options.teachers) course.teacher.ifBlank { "教师待确认" } else null).joinToString(" · "))
         visible(view, "ls_course_meta", options.location || options.teachers)
-        val badges = if (course.conflict) "课程冲突" else ""
-        text(view, "ls_course_badge", badges); visible(view, "ls_course_badge", badges.isNotEmpty())
+        visible(view, "ls_course_badge", course.conflict)
         view.setTextColor(id("ls_course_name"), Color.parseColor(if (ended) "#8D929A" else "#203047"))
         listOf("ls_course_start_section", "ls_course_start_time", "ls_course_meta").forEach {
             view.setTextColor(id(it), Color.parseColor(if (ended) "#969BA3" else "#526B85"))
         }
-        listOf("ls_course_end_section", "ls_course_end_time", "ls_course_badge").forEach {
+        listOf("ls_course_end_section", "ls_course_end_time").forEach {
             view.setTextColor(id(it), Color.parseColor(if (ended) "#969BA3" else "#637990"))
         }
         // A root fill-in intent is handled by the list's OnItemClickListener.

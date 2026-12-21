@@ -12,6 +12,7 @@ import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { failNativeGlass, nativeGlassPresented, sendNativeGlassState } from '../services/native-glass'
 import { useAppearanceStore } from '../stores/appearance'
 import { NAVIGATION_ITEMS } from './navigation-items'
+import { PANEL_EXIT_DURATION } from './panel-slide'
 
 export default defineComponent({
   props: { activeIndex: { type: Number, required: true }, visible: Boolean, launchFade: Boolean, controlsOpen: Boolean, returning: Boolean, reducedMotion: Boolean },
@@ -38,6 +39,7 @@ export default defineComponent({
       config: computed(() => ({
         token, epoch: epoch.value, activeIndex: props.activeIndex, visible: props.visible, reducedMotion: props.reducedMotion,
         navVisibility: appearance.navVisibility, launchFade: props.launchFade, controlsOpen: props.controlsOpen, returning: props.returning,
+        returnDuration: PANEL_EXIT_DURATION,
         blur: appearance.nativeMaterial.blur, tint: appearance.nativeMaterial.tint,
         items: NAVIGATION_ITEMS,
       })),

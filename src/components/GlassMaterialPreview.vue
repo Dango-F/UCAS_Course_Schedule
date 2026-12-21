@@ -10,7 +10,7 @@
       <view class="preview-lens-root" :inert="!active || undefined">
         <view class="glass-bar" :style="{ '--glass-tab-count':items.length }" role="group" aria-label="玻璃交互示例，不切换页面">
           <view class="glass-surface" aria-hidden="true"/><view class="glass-edge" aria-hidden="true"><view class="glass-light"/></view><view class="glass-selection" aria-hidden="true"><view><view class="glass-touch-light"><view class="glass-touch-sheen"/></view></view></view>
-          <button v-for="(item,index) in items" :key="item.label" class="nav-item" :data-nav-index="active ? index : undefined" :aria-pressed="active ? index === 0 : undefined" :aria-label="`体验${item.label}动画`"><AppIcon :name="item.icon" :size="25" color="#202126"/><text>{{ item.label }}</text></button>
+          <button v-for="(item,index) in items" :key="item.label" class="nav-item" :data-nav-index="active ? index : undefined" :aria-pressed="index === 0" :aria-label="`体验${item.label}动画`"><AppIcon :name="item.icon" :size="25" color="currentColor"/><text>{{ item.label }}</text></button>
         </view>
       </view>
     </view>

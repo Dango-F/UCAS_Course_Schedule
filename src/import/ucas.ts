@@ -42,6 +42,7 @@ export interface UcasCourseMeta {
   code?: string
   teacher?: string
   isDegreeCourse?: boolean
+  credits?: number
   exam?: string
 }
 
@@ -50,6 +51,7 @@ export interface UcasImportedCourse {
   code?: string
   teacher: string
   isDegreeCourse?: boolean
+  credits?: number
   exam?: string
   meetings: UcasImportedMeeting[]
 }
@@ -145,6 +147,7 @@ function cloneCourse(value: UcasImportedCourse): UcasImportedCourse {
     ...(value.code ? { code: value.code } : {}),
     teacher: value.teacher,
     ...(value.isDegreeCourse !== undefined ? { isDegreeCourse: value.isDegreeCourse } : {}),
+    ...(value.credits !== undefined ? { credits: value.credits } : {}),
     ...(value.exam ? { exam: value.exam } : {}),
     meetings: value.meetings.map(cloneMeeting),
   }
@@ -158,6 +161,11 @@ function teacherPlaceholder(value: string): boolean {
 function examPlaceholder(value: string): boolean {
   const normalized = value.replace(/\s+/g, '').toLocaleLowerCase()
   return !normalized || /^(?:考试方式|待确认|暂无|未知|未安排|待定|请选择|无|-|—|——)$/.test(normalized)
+}
+
+function parseCredits(value: unknown): number | undefined {
+  const credits = typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : value
+  return typeof credits === 'number' && Number.isFinite(credits) && credits >= 0 && credits <= 100 ? credits : undefined
 }
 
 function parseDegree(value: unknown): boolean | undefined {
@@ -183,6 +191,7 @@ export function validateUcasCourseMeta(value: unknown): UcasCourseMeta[] {
     const code = cleanText(raw.code, '', 80)
     const teacher = cleanText(raw.teacher, '', 100)
     const exam = cleanText(raw.exam, '', 80)
+    const credits = parseCredits(raw.credits)
     const degree = parseDegree(raw.isDegreeCourse !== undefined ? raw.isDegreeCourse : raw.isDegree !== undefined ? raw.isDegree : raw.degree)
     const normalizedTeacher = teacher && !teacherPlaceholder(teacher) ? teacher : undefined
     const normalizedExam = exam && !examPlaceholder(exam) ? exam : undefined
@@ -192,6 +201,7 @@ export function validateUcasCourseMeta(value: unknown): UcasCourseMeta[] {
       ...(normalizedTeacher ? { teacher: normalizedTeacher } : {}),
       ...(degree !== undefined ? { isDegreeCourse: degree } : {}),
       ...(normalizedExam ? { exam: normalizedExam } : {}),
+      ...(credits !== undefined ? { credits } : {}),
     }
     const key = code ? `code:${courseCodeKey(code)}` : `name:${courseNameKey(name)}`
     const existing = result.find(item => (item.code ? `code:${courseCodeKey(item.code)}` : `name:${courseNameKey(item.name)}`) === key)
@@ -201,6 +211,7 @@ export function validateUcasCourseMeta(value: unknown): UcasCourseMeta[] {
       if (!existing.teacher && incoming.teacher) existing.teacher = incoming.teacher
       if (existing.isDegreeCourse === undefined && incoming.isDegreeCourse !== undefined) existing.isDegreeCourse = incoming.isDegreeCourse
       if (!existing.exam && incoming.exam) existing.exam = incoming.exam
+      if (existing.credits === undefined && incoming.credits !== undefined) existing.credits = incoming.credits
     }
   }
   return result
@@ -236,6 +247,7 @@ export function mergeUcasCourseMetadata(input: UcasImportedCourse[], metadata: u
     if (teacherPlaceholder(course.teacher) && meta.teacher) course.teacher = meta.teacher
     if (course.isDegreeCourse === undefined && meta.isDegreeCourse !== undefined) course.isDegreeCourse = meta.isDegreeCourse
     if (examPlaceholder(course.exam || '') && meta.exam) course.exam = meta.exam
+    if (course.credits === undefined && meta.credits !== undefined) course.credits = meta.credits
   }
   return courses
 }
@@ -264,6 +276,8 @@ export function mergeUcasImportedCourses(input: UcasImportedCourse[]): UcasImpor
     if (course.teacher && teacherPlaceholder(course.teacher) && !teacherPlaceholder(teacher)) course.teacher = teacher
     if (course.isDegreeCourse === undefined && raw.isDegreeCourse !== undefined) course.isDegreeCourse = raw.isDegreeCourse
     if (!course.exam && raw.exam) course.exam = cleanText(raw.exam, '', 80) || undefined
+    const credits = parseCredits(raw.credits)
+    if (course.credits === undefined && credits !== undefined) course.credits = credits
     for (const meeting of meetings) {
       const existing = course.meetings.find(item => meetingKey(item) === meetingKey(meeting))
       if (!existing) course.meetings.push(cloneMeeting(meeting))
@@ -295,6 +309,7 @@ export function validateUcasImportPayload(value: unknown): UcasImportValidation 
     const code = cleanText(rawCourse.code, '', 80)
     const teacher = cleanText(rawCourse.teacher, '教师待确认', 100)
     const exam = cleanText(rawCourse.exam, '', 80)
+    const credits = parseCredits(rawCourse.credits)
     const isDegreeCourse = typeof rawCourse.isDegreeCourse === 'boolean' ? rawCourse.isDegreeCourse : undefined
     const meetings = (Array.isArray(rawCourse.meetings) ? rawCourse.meetings : []).map(validMeeting).filter((item): item is UcasImportedMeeting => Boolean(item))
     const uniqueMeetings: UcasImportedMeeting[] = []
@@ -304,7 +319,7 @@ export function validateUcasImportPayload(value: unknown): UcasImportValidation 
       else if (unknownLocation(existing.location) && !unknownLocation(meeting.location)) existing.location = meeting.location
     }
     if (!name || !uniqueMeetings.length) { failures.push(`${name || `第 ${index + 1} 个课程`}未读取到完整上课安排`); continue }
-    courses.push({ name, ...(code ? { code } : {}), teacher, ...(isDegreeCourse !== undefined ? { isDegreeCourse } : {}), ...(exam && !examPlaceholder(exam) ? { exam } : {}), meetings: uniqueMeetings })
+    courses.push({ name, ...(code ? { code } : {}), teacher, ...(isDegreeCourse !== undefined ? { isDegreeCourse } : {}), ...(credits !== undefined ? { credits } : {}), ...(exam && !examPlaceholder(exam) ? { exam } : {}), meetings: uniqueMeetings })
   }
   if (!courses.length) return { ok: false, message: '没有读到可保存的课程。请确认已打开课程页面。' }
   const warnings = cleanFailures(value.warnings)
@@ -321,7 +336,10 @@ export function buildScheduleFromUcasImport(imported: ValidatedUcasImport, optio
   let meetingIndex = 0
   imported.courses.forEach((course, courseIndex) => {
     const courseId = `ucas-course-${courseIndex + 1}`
-    courses.push({ id: courseId, name: course.name, ...(course.code ? { code: course.code } : {}), teacher: course.teacher, ...(course.isDegreeCourse !== undefined ? { isDegreeCourse: course.isDegreeCourse } : {}), ...(course.exam ? { exam: course.exam } : {}), color: courseColors[courseIndex % courseColors.length], origin: 'ucas' })
+    courses.push({ id: courseId, name: course.name, ...(course.code ? { code: course.code } : {}), teacher: course.teacher,
+      ...(course.isDegreeCourse !== undefined ? { isDegreeCourse: course.isDegreeCourse } : {}),
+      ...(course.credits !== undefined ? { credits: course.credits } : {}),
+      ...(course.exam ? { exam: course.exam } : {}), color: courseColors[courseIndex % courseColors.length], origin: 'ucas' })
     course.meetings.forEach(meeting => {
       if (meeting.weeks.some(week => week > weeks)) throw new Error(`“${course.name}”包含第 ${Math.max(...meeting.weeks)} 周，请先把教学周数调整为足够的数值。`)
       meetingIndex += 1

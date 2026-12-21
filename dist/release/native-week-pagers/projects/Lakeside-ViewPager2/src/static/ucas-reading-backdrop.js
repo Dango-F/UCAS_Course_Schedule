@@ -73,8 +73,8 @@
       var root = document.createElement('div');
       root.id = '__lakeside_reading_backdrop__'; root.setAttribute('aria-hidden', 'true');
       root.style.cssText = 'position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:#fff';
-      // Opaque coverage belongs to the captured website, not a white veil.
-      picture.style.cssText = 'position:absolute;left:-4px;top:-4px;width:calc(100% + 8px);height:calc(100% + 8px);object-fit:fill;filter:blur(' + radius + 'px)';
+      // Preserve the captured viewport exactly when switching to the blurred frame.
+      picture.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:fill;filter:blur(' + radius + 'px)';
       var veil = document.createElement('div');
       veil.style.cssText = 'position:absolute;inset:0;background:rgba(225,237,246,' + tint + ')';
       root.appendChild(picture); root.appendChild(veil); document.body.appendChild(root);

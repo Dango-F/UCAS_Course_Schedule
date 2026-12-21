@@ -10,7 +10,8 @@ import android.os.Build
 internal object WidgetCapabilities {
     const val API_VERSION = 5
     fun registeredKinds(context: Context): List<String> {
-        val registered = AppWidgetManager.getInstance(context).installedProviders.map { it.provider }.toSet()
+        val manager = context.getSystemService(AppWidgetManager::class.java) ?: return emptyList()
+        val registered = manager.installedProviders.map { it.provider }.toSet()
         return listOf(LargeWidgetProvider::class.java to "large", SmallWidgetProvider::class.java to "small")
             .filter { (provider, _) -> registered.contains(ComponentName(context, provider)) }.map { it.second }
     }

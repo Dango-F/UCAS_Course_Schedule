@@ -1,5 +1,7 @@
 <template>
-  <view class="course-editor-stage" :style="panelSlideStyle" :motion-quiet="reducedMotion" :change:motion-quiet="editorView.enter">
+  <view class="course-editor-stage" :motion-quiet="reducedMotion" :change:motion-quiet="editorView.bindFolds">
+    <SettingsSlide name="editor" class="editor-route" :phase="phase" :epoch="1"
+      :exit-duration="PAGE_RETURN_DURATION" @settled="settleSlide">
     <view id="course-editor" class="course-editor" role="dialog" aria-modal="true" :aria-label="editorTitle" :class="{ 'course-editor-quiet': reducedMotion }" @keydown="handleKey">
       <view class="editor-header">
         <button class="editor-back" role="button" tabindex="0" :aria-label="gridEdit ? '返回课表' : '返回课程详情'" @click="requestClose"><AppIcon name="left" :size="21" color="#527da8" /></button>
@@ -61,15 +63,17 @@
                 <text>{{ meetingDisplayTime(meeting) }}</text>
                 <text>{{ meetingWeeksLabel(meeting) }}<template v-if="meeting.location"> · {{ meeting.location }}</template></text>
               </view>
-              <AppIcon :name="activeId === meeting.id ? 'down' : 'right'" :size="17" color="#527da8" />
+              <AppIcon class="editor-chevron" name="right" :size="17" color="#527da8" />
             </button>
-            <view v-if="activeId === meeting.id" class="editor-meeting-body">
+            <EditorFold :open="activeId === meeting.id" :reduced-motion="reducedMotion">
+            <view class="editor-meeting-body">
               <template v-if="canRepeat">
                 <button class="editor-choice-row" role="button" tabindex="0" :aria-expanded="picker === 'repeat'" @click="togglePicker('repeat')">
                   <AppIcon name="calendar" :size="17" color="#527da8" /><text>重复</text>
-                  <text class="editor-choice-value">{{ repeatLabel(meeting) }}</text><AppIcon :name="picker === 'repeat' ? 'down' : 'right'" :size="15" />
+                  <text class="editor-choice-value">{{ repeatLabel(meeting) }}</text><AppIcon class="editor-chevron" name="right" :size="15" />
                 </button>
-                <view v-if="picker === 'repeat'" class="editor-repeat-panel">
+                <EditorFold :open="picker === 'repeat'" :reduced-motion="reducedMotion">
+                <view class="editor-repeat-panel">
                   <view role="group" aria-label="重复频率">
                     <button v-for="option in repeatOptions" :key="option.mode" class="editor-repeat-mode" role="button" tabindex="0"
                       :aria-pressed="repeatFor(meeting).mode === option.mode" @click="setRepeatMode(meeting, option.mode)">
@@ -84,6 +88,7 @@
                   </view>
                   <text v-if="repeatFor(meeting).mode !== 'once'" class="editor-repeat-end">重复到本学期结束</text>
                 </view>
+                </EditorFold>
               </template>
               <view class="editor-choice-block">
                 <text class="editor-label">{{ canRepeat && repeatFor(meeting).mode !== 'once' ? '开始星期' : '星期' }}</text>
@@ -112,26 +117,30 @@
               </view>
               <template v-else>
               <button class="editor-choice-row" role="button" tabindex="0" :aria-expanded="picker === 'sections'" @click="togglePicker('sections')">
-                <AppIcon name="clock" :size="17" color="#527da8" /><text>节次</text><text class="editor-choice-value">{{ meeting.sections.length ? compactNumbers(meeting.sections) + ' 节' : '请选择' }}</text><AppIcon :name="picker === 'sections' ? 'down' : 'right'" :size="15" />
+                <AppIcon name="clock" :size="17" color="#527da8" /><text>节次</text><text class="editor-choice-value">{{ meeting.sections.length ? compactNumbers(meeting.sections) + ' 节' : '请选择' }}</text><AppIcon class="editor-chevron" name="right" :size="15" />
               </button>
-              <view v-if="picker === 'sections'" class="editor-option-panel">
+              <EditorFold :open="picker === 'sections'" :reduced-motion="reducedMotion">
+              <view class="editor-option-panel">
                 <view class="editor-option-grid" role="group" aria-label="上课节次">
                   <button v-for="period in schedule.periods" :key="period.section" class="editor-chip" role="button" tabindex="0" :aria-label="`第 ${period.section} 节`" :aria-pressed="meeting.sections.includes(period.section)" :class="{ chosen: meeting.sections.includes(period.section) }" @click="meeting.sections = toggleNumber(meeting.sections, period.section)">{{ period.section }}</button>
                 </view>
               </view>
+              </EditorFold>
               <text v-if="meeting.sections.length" class="editor-time number">{{ meetingTimeLabel(schedule.periods, meeting.sections) }}</text>
               </template>
 
               <template v-if="scope === 'course'">
                 <button class="editor-choice-row" role="button" tabindex="0" :aria-expanded="picker === 'weeks'" @click="togglePicker('weeks')">
-                  <AppIcon name="calendar" :size="17" color="#527da8" /><text>{{ canRepeat && repeatFor(meeting).mode !== 'once' ? '开始周' : '教学周' }}</text><text class="editor-choice-value">{{ meeting.weeks.length ? compactNumbers(meeting.weeks) + ' 周' : '请选择' }}</text><AppIcon :name="picker === 'weeks' ? 'down' : 'right'" :size="15" />
+                  <AppIcon name="calendar" :size="17" color="#527da8" /><text>{{ canRepeat && repeatFor(meeting).mode !== 'once' ? '开始周' : '教学周' }}</text><text class="editor-choice-value">{{ meeting.weeks.length ? compactNumbers(meeting.weeks) + ' 周' : '请选择' }}</text><AppIcon class="editor-chevron" name="right" :size="15" />
                 </button>
-                <view v-if="picker === 'weeks'" class="editor-option-panel">
+                <EditorFold :open="picker === 'weeks'" :reduced-motion="reducedMotion">
+                <view class="editor-option-panel">
                   <view v-if="!canRepeat" class="editor-week-tools"><button v-for="option in weekPresets" :key="option.label" role="button" tabindex="0" class="editor-preset" @click="meeting.weeks = option.weeks">{{ option.label }}</button></view>
                   <view class="editor-option-grid" role="group" aria-label="教学周">
                     <button v-for="week in allWeeks" :key="week" class="editor-chip" role="button" tabindex="0" :aria-label="`第 ${week} 周`" :aria-pressed="meeting.weeks.includes(week)" :class="{ chosen: meeting.weeks.includes(week) }" @click="meeting.weeks = canRepeat ? [week] : toggleNumber(meeting.weeks, week)">{{ week }}</button>
                   </view>
                 </view>
+                </EditorFold>
               </template>
 
               <view class="editor-fields editor-meeting-fields">
@@ -148,6 +157,7 @@
                 </button>
               </view>
             </view>
+            </EditorFold>
           </view>
           <text v-if="demo" class="editor-preview-note">当前是示例课表，修改仅在本次使用期间有效。</text>
         </view>
@@ -155,14 +165,17 @@
       <CourseTimePicker :value="clockValue" :title="clockEdge === 'end' ? '结束时间' : '开始时间'"
         :reduced-motion="reducedMotion" @close="clockTarget = null" @confirm="applyClockTime" />
     </view>
+    </SettingsSlide>
   </view>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import CourseTimePicker from './CourseTimePicker.vue'
-import { panelSlideStyle } from './panel-slide'
+import EditorFold from './EditorFold.vue'
+import SettingsSlide from './SettingsSlide.vue'
+import { PAGE_RETURN_DURATION, type SlidePhase } from './settings-route'
 import { buildCourseEdit, courseColors, courseDays, createCourseDraft, nextCourseMeetingId, type CourseEditScope, type CourseEditTarget, type MeetingRepeat } from '../domain/course-edit'
 import { chinaDate, compactNumbers, dateAt, meetingSectionLabel, meetingTimeLabel, meetingKindLabels, type Meeting, type MeetingTime, type Schedule } from '../domain/schedule'
 
@@ -170,6 +183,28 @@ import { gridSections, type GridEdit } from '../domain/grid-edit'
 
 const props = defineProps<{ schedule: Schedule; target: CourseEditTarget; scope: CourseEditScope; gridEdit?: GridEdit; demo: boolean; reducedMotion: boolean; commit: (schedule: Schedule) => boolean }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
+const phase = ref<SlidePhase>(props.reducedMotion ? 'open' : 'entering')
+let saved = false
+let exitFallback: ReturnType<typeof setTimeout> | undefined
+
+function settleSlide(_epoch: number, finished: SlidePhase) {
+  if (phase.value !== finished) return
+  if (finished === 'entering') phase.value = 'open'
+  if (finished !== 'leaving') return
+  clearTimeout(exitFallback)
+  phase.value = 'idle'
+  if (saved) emit('saved')
+  else emit('close')
+}
+function leaveEditor(afterSave = false) {
+  if (phase.value === 'leaving' || phase.value === 'idle') return
+  saved = afterSave
+  phase.value = 'leaving'
+  if (props.reducedMotion) settleSlide(1, 'leaving')
+  else exitFallback = setTimeout(() => settleSlide(1, 'leaving'), PAGE_RETURN_DURATION + 80)
+}
+watch(() => props.reducedMotion, quiet => { if (quiet) settleSlide(1, phase.value) })
+onBeforeUnmount(() => clearTimeout(exitFallback))
 const sourceSchedule = props.gridEdit?.schedule ?? props.schedule
 const liveSchedule = props.schedule
 const draft = ref(createCourseDraft(sourceSchedule, props.target, props.scope))
@@ -335,21 +370,23 @@ function removeMeeting(index: number) {
   error.value = ''
 }
 function requestClose() {
+  if (phase.value === 'leaving' || phase.value === 'idle') return
   if (clockTarget.value) { clockTarget.value = null; return }
   if (confirming) return
-  if (!dirty.value) { emit('close'); return }
+  if (!dirty.value) { leaveEditor(); return }
   confirming = true
   uni.showModal({ title: '放弃未保存的修改？', content: grid ? '确认后会返回课表。' : '确认后会返回课程详情。', cancelText: '继续编辑', confirmText: '放弃修改',
-    confirmColor: '#a04443', success: result => { if (result.confirm) emit('close') }, complete: () => { confirming = false } })
+    confirmColor: '#a04443', success: result => { if (result.confirm) leaveEditor() }, complete: () => { confirming = false } })
 }
 function save() {
+  if (phase.value === 'leaving' || phase.value === 'idle' || confirming) return
   error.value = ''
   try {
     if (props.schedule !== liveSchedule) throw new Error('课表已更新，请关闭编辑页后重新打开。')
     const repeats = canRepeat ? new Map(draft.value.meetings.map(meeting => [meeting.id, repeatFor(meeting)])) : undefined
     const next = buildCourseEdit(sourceSchedule, props.target, canRepeat ? 'course' : props.scope, draft.value, repeats)
     if (!props.commit(next)) throw new Error('课表保存失败，修改仍在编辑页。请检查本地存储后重试。')
-    emit('saved')
+    leaveEditor(true)
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '课表保存失败，请重试。'
   }
@@ -379,44 +416,42 @@ defineExpose({ requestClose })
 export default {}
 </script>
 <script module="editorView" lang="renderjs">
-import { PANEL_ENTER_DURATION } from './panel-slide'
-import { createPanelSlide, SURFACE_ENTER_EASING } from './surface-motion.js'
 export default {
   beforeUnmount() {
-    this.reduce?.removeEventListener?.('change', this.onPreference)
-    this.reveal?.cancel()
+    this.foldStage?.removeEventListener('animationstart', this.animateFold, true)
   },
   methods: {
-    enter(quiet, previous, owner, instance) {
+    // Older Android WebViews jump between grid tracks. Measure the unconstrained
+    // content in the view layer so each fold can animate its real pixel height.
+    animateFold(event) {
+      const fold = event.target
+      if (!fold.classList.contains('editor-fold') || !fold.animate) return
+      const inner = fold.firstElementChild
+      if (!inner) return
+      const closing = fold.classList.contains('closing')
+      const height = inner.offsetHeight + 'px'
+      const style = getComputedStyle(fold)
+      const duration = parseFloat(style.animationDuration) * 1000
+      if (duration > 1) {
+        fold.animate({height: closing ? [height, '0px'] : ['0px', height]},
+          {duration, easing: style.animationTimingFunction})
+      }
+    },
+    bindFolds(quiet, previous, owner, instance) {
       const stage = instance.$el
-      const editor = stage.querySelector('.course-editor')
-      if (!editor?.animate) {
-        stage.style.setProperty('--editor-easing', SURFACE_ENTER_EASING)
-        stage.dataset.editorDriver = 'css'
-        return
+      if (!this.foldStage) {
+        this.foldStage = stage
+        stage.addEventListener('animationstart', this.animateFold, true)
       }
-      stage.dataset.editorDriver = 'native'
-      if (!this.reduce) {
-        this.reduce = stage.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)')
-        this.onPreference = event => { if (event.matches) this.reveal?.finish() }
-        this.reduce.addEventListener?.('change', this.onPreference)
-      }
-      if (quiet || this.reduce.matches) { this.reveal?.cancel(); return }
-      if (this.reveal || previous === true) return
-      this.reveal = createPanelSlide(editor)
-      this.reveal.play(0, PANEL_ENTER_DURATION, SURFACE_ENTER_EASING)
     }
   }
 }
 </script>
 
 <style scoped lang="scss">
-.course-editor-stage { position:fixed; inset:0; z-index:110; display:flex; justify-content:center; background:#20304722; }
+.course-editor-stage { --editor-fold-duration:300ms; --editor-choice-duration:150ms; position:fixed; inset:0; z-index:110; }
+.editor-route { position:absolute; inset:0; display:flex; justify-content:center; background:#20304722; }
 .course-editor { --editor-divider:#e2eaf4; --editor-action:#315d89; width:100%; max-width:480px; min-height:0; display:flex; flex-direction:column; overflow:hidden; color:#203047; background:#f6f8fc; transform:translate3d(0,0,0); }
-.course-editor-stage:not([data-editor-driver]) .course-editor:not(.course-editor-quiet) { transform:translate3d(var(--panel-offset),0,0); }
-.course-editor-stage[data-editor-driver="css"] .course-editor:not(.course-editor-quiet) { animation:editor-reveal var(--panel-enter-duration) var(--editor-easing) both; }
-.course-editor-quiet { animation:none; }
-@media (prefers-reduced-motion:reduce) { .course-editor-stage[data-editor-driver="css"] .course-editor { animation:none !important; } }
 .editor-header { flex:none; display:flex; align-items:center; gap:8px; padding:calc(10px + var(--status-bar-height,0px)) 16px 11px 8px; border-bottom:1px solid var(--editor-divider); }
 .editor-back,.editor-utility { width:44px; height:44px; flex:none; display:grid; place-items:center; }
 .editor-heading { min-width:0; }
@@ -466,6 +501,13 @@ export default {
 .editor-meeting-label text:first-child { font-size:14px; font-weight:670; }
 .editor-meeting-label text:last-child { font-size:11px; color:#61758b; overflow-wrap:anywhere; }
 .editor-meeting-body { margin:0 12px; padding:10px 0 6px; border-top:1px solid #eaf0f7; }
+[aria-expanded="true"] > .editor-chevron { transform:rotate(90deg); }
+@media (prefers-reduced-motion:no-preference) {
+  .course-editor:not(.course-editor-quiet) .editor-chevron { transition:transform var(--editor-fold-duration) cubic-bezier(.4,0,.32,1); }
+  .course-editor:not(.course-editor-quiet) [aria-expanded="true"] > .editor-chevron { transition-timing-function:cubic-bezier(.32,.08,.24,1); }
+  .course-editor:not(.course-editor-quiet) .editor-repeat-day { transition:background-color var(--editor-choice-duration) ease,color var(--editor-choice-duration) ease; }
+  .course-editor:not(.course-editor-quiet) .editor-repeat-dot { transition:border-width var(--editor-choice-duration) ease,border-color var(--editor-choice-duration) ease; }
+}
 .editor-label { display:block; color:#4e637d; font-size:12px; margin-bottom:6px; }
 .editor-day-grid,.editor-option-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
 .editor-option-grid { grid-template-columns:repeat(6,minmax(0,1fr)); }
@@ -516,5 +558,5 @@ export default {
 .editor-meeting-actions { display:flex; justify-content:flex-end; border-top:1px solid #edf1f6; padding-top:3px; }
 .editor-utility[disabled] { opacity:.4; }
 .editor-preview-note { display:block; color:#63788d; font-size:11px; line-height:1.6; margin-top:12px; }
-@media (min-width:600px) { .course-editor-stage { padding:40px 0; }.course-editor { max-width:390px; max-height:860px; border-radius:29px; } }
+@media (min-width:600px) { .editor-route { padding:40px 0; }.course-editor { max-width:390px; max-height:860px; border-radius:29px; } }
 </style>

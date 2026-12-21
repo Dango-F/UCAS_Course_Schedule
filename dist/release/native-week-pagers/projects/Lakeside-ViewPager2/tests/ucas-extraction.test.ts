@@ -59,6 +59,39 @@ function runScript(script: string, document: Record<string, unknown>, pathname: 
 }
 
 describe('选修课程页面元数据读取', () => {
+  it.each([
+    ['学分', '2.5 学分', 2.5],
+    ['课程学分', '0', 0],
+    ['课时/学分', '40 / 2.0', 2],
+    ['学时／学分', '30／1.5', 1.5],
+    ['学分/学时', '3/60', 3],
+    ['课时/学分', '32', undefined],
+    ['课时/学分', '32 / —', undefined],
+    ['学分', '待定', undefined],
+    ['学分', '101', undefined],
+  ])('从 %s 列读取 %s，不把课时当学分', async (header, value, expected) => {
+    const doc = documentFor([row(['课程名称', header, '主讲教师']), row(['数值分析', value, '张老师'])])
+    const script = createCurrentUcasExtractionScript({ storageKey: 'meta', kind: 'lakeside-ucas-import', action: 'course-meta' })
+    const result = await runScript(script, doc, '/courseManage/selectedCourse')
+    expect(JSON.parse(result.get('meta')!).courseMeta[0].credits).toBe(expected)
+  })
+
+  it('个人课表中的课时和学分不应被识别为教室', async () => {
+    const rows = [row(['课程名称', '课时/学分', '星期节次', '开课周', '教室']), row(['数值分析', '40/2', '星期一 第1-2节', '1-4周', '教一楼 201'])]
+    const doc = { ...documentFor(rows), querySelectorAll: (selector: string) => selector === 'tr' ? rows : [] }
+    const script = createUcasExtractionScript('personal')
+    const result = await runScript(script, doc, '/course/personSchedule')
+    expect(JSON.parse(result.get('personal')!).courses[0]).toMatchObject({ name: '数值分析', credits: 2, meetings: [{ location: '教一楼 201' }] })
+  })
+
+  it('从课程详情的独立学分字段补充小数学分', async () => {
+    const rows = [row(['课程名称', '数值分析']), row(['课时', '30', '学分', '1.5']), row(['上课时间', '星期一 第1-2节']), row(['上课周次', '1-4周'])]
+    const doc = { ...documentFor(rows), querySelectorAll: (selector: string) => selector === 'tr' ? rows : [] }
+    const script = createUcasExtractionScript('detail', '数值分析')
+    const result = await runScript(script, doc, '/course/coursetime/123', undefined, detailOrigin)
+    expect(JSON.parse(result.get('detail')!).courses[0].credits).toBe(1.5)
+  })
+
   it('读取课程代码、主讲教师、学位课和考试方式，并保留非学位课', async () => {
     const document = documentFor([
       row(['课程编码', '课程名称', '学位课', '考试方式', '主讲教师']),

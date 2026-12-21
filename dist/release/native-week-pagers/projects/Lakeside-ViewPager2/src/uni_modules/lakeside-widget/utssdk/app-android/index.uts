@@ -1,5 +1,11 @@
 import { LakesideWidgetBridge } from 'com.lakeside.widget'
 import { SyncSnapshot, GetWidgetState, UpdateWidgetOptions, ScheduleCourseRefresh, OpenCourseRefreshSettings, OpenWidgetBackgroundSettings, RequestPinWidget, ConsumePendingAction } from '../interface.uts'
+import { GetCourseReminders, SetCourseReminders, OpenReminderSettings } from '../interface.uts'
+export const getCourseReminders: GetCourseReminders = () => LakesideWidgetBridge.getCourseReminders(UTSAndroid.getAppContext()!)
+export const setCourseReminders: SetCourseReminders = (options) => {
+  LakesideWidgetBridge.setCourseReminders(UTSAndroid.getAppContext()!, options.settingsJson, (result: string) => { options.complete(result) })
+}
+export const openReminderSettings: OpenReminderSettings = (page) => LakesideWidgetBridge.openReminderSettings(UTSAndroid.getAppContext()!, page)
 export const syncSnapshot: SyncSnapshot = (options) => {
   LakesideWidgetBridge.syncSnapshot(UTSAndroid.getAppContext()!, options.snapshotJson, (result: string) => { options.complete(result) })
 }

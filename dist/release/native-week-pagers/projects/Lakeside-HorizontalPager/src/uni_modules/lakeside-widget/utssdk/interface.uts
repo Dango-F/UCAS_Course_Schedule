@@ -2,6 +2,10 @@ export type SyncOptions = { snapshotJson: string; complete: (resultJson: string)
 export type UpdateOptions = { widgetId: number; optionsJson: string; complete: (resultJson: string) => void }
 export type SyncSnapshot = (options: SyncOptions) => void
 export type GetWidgetState = () => string
+export type ReminderSettings = { settingsJson: string; complete: (resultJson: string) => void }
+export type GetCourseReminders = () => string
+export type SetCourseReminders = (options: ReminderSettings) => void
+export type OpenReminderSettings = (page: string) => boolean
 export type UpdateWidgetOptions = (options: UpdateOptions) => void
 export type CourseRefreshOptions = { complete: (resultJson: string) => void }
 export type ScheduleCourseRefresh = (options: CourseRefreshOptions) => void

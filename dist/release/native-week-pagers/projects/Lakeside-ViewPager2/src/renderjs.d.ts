@@ -6,7 +6,7 @@ declare module 'vue' {
   interface ComponentCustomProperties {
     scrollView: { reset(hidden: boolean): void }
     dotView: { finish(complete: boolean): void }
-    editorView: { enter(quiet: boolean): void }
+    editorView: { bindFolds(quiet: boolean): void }
     sheetView: { setExit(epoch: number): void }
     slideView: { prepare(phase: string): void }
     idleView: { configure(job?: { step: number; quiet: number }): void }

@@ -1,6 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="uts.sdk.modules.lakesideWidget">
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <queries>
+    <provider android:authorities="miui.statusbar.notification.public" />
+  </queries>
   <application>
     <meta-data android:name="com.lakeside.widget.API_VERSION" android:value="5" />
     <receiver android:name="com.lakeside.widget.LargeWidgetProvider" android:exported="false" android:label="@string/ls_widget_large_name">
@@ -13,6 +20,12 @@
     </receiver>
     <receiver android:name="com.lakeside.widget.WidgetPinReceiver" android:exported="false" />
     <receiver android:name="com.lakeside.widget.WidgetCourseAlarmReceiver" android:exported="false" />
+    <receiver android:name="com.lakeside.widget.CourseReminderReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.app.action.APP_BLOCK_STATE_CHANGED" />
+        <action android:name="android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED" />
+      </intent-filter>
+    </receiver>
     <receiver android:name="com.lakeside.widget.WidgetEnvironmentReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -22,6 +35,9 @@
         <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
       </intent-filter>
     </receiver>
+    <service android:name="com.lakeside.widget.CourseProgressService" android:exported="false" android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Show the room and countdown immediately before a user-enabled class, then track progress until it ends." />
+    </service>
     <service android:name="com.lakeside.widget.WidgetCollectionService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
     <activity android:name="com.lakeside.widget.WidgetEntryActivity" android:exported="false" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:taskAffinity="" />
   </application>

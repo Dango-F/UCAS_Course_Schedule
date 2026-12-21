@@ -26,6 +26,10 @@ internal enum class WidgetBackgroundSettings {
         }
     }
 
+    fun reminderGuide(context: Context): String = if (this == HONOR_HUAWEI) {
+        "在「应用启动管理」中关闭「${appLabel(context)}」的自动管理，允许自启动、关联启动和后台活动。"
+    } else guide(context)
+
     private fun vendorPages(context: Context): List<Intent> = when (this) {
         HONOR_HUAWEI -> listOf(
             Intent("hihonor.intent.action.HSM_STARTUPAPP_MANAGER").setPackage("com.hihonor.systemmanager"),

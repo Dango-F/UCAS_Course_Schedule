@@ -119,6 +119,23 @@ describe('选修课程元数据导入', () => {
   it('解析学位课的真假值和缺失项目', () => {
     expect(validateUcasCourseMeta([{ name: 'A', teacher: '教师待确认', isDegreeCourse: '否' }, { name: 'B', isDegreeCourse: true }])).toEqual([{ name: 'A', isDegreeCourse: false }, { name: 'B', isDegreeCourse: true }])
   })
+  it('合并、保存并重读时保留零学分和小数学分，忽略无效数据', () => {
+    const result = validateUcasImportPayload({ ...completePayload, courses: [
+      { ...completePayload.courses[0], credits: '0' },
+      { ...completePayload.courses[0], name: '机器学习', credits: '待定' },
+    ] })
+    if (!result.ok) throw new Error(result.message)
+    const courses = mergeUcasCourseMetadata(mergeUcasImportedCourses(result.value.courses), [
+      { name: '数值分析', credits: 1 },
+      { name: '机器学习', credits: '' },
+      { name: '机器学习', credits: 2.5 },
+      { name: '无时段课程', credits: 3 },
+      { name: '待定课程', credits: -1 },
+    ])
+    const schedule = buildScheduleFromUcasImport({ courses, failures: [] }, { monday: '2026-08-31', semesterName: '秋季', semesterWeeks: 20, campus: '雁栖湖' })
+    expect(schedule.courses.map(course => course.credits)).toEqual([0, 2.5, 3, undefined])
+    expect(JSON.parse(JSON.stringify(schedule)).courses[1].credits).toBe(2.5)
+  })
   it('保存课程元数据到离线课表', () => {
     const result = validateUcasImportPayload(completePayload)
     if (!result.ok) throw new Error(result.message)

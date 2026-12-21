@@ -130,7 +130,10 @@ class WidgetEnvironmentReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         LakesideWidgetBridge.executor.execute {
-            try { WidgetUpdates.reconcile(context.applicationContext, refresh = true) }
+            try {
+                CourseReminders.reconcile(context.applicationContext)
+                WidgetUpdates.reconcile(context.applicationContext, refresh = true)
+            }
             finally { pending.finish() }
         }
     }

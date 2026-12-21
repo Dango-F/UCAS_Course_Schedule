@@ -29,7 +29,7 @@ internal class WidgetRepository(private val context: Context) {
         snapshot
     }
     fun instances(): List<Pair<Int, String>> {
-        val manager = AppWidgetManager.getInstance(context)
+        val manager = context.getSystemService(AppWidgetManager::class.java) ?: return emptyList()
         return listOf(LargeWidgetProvider::class.java to "large", SmallWidgetProvider::class.java to "small").flatMap { (provider, kind) ->
             manager.getAppWidgetIds(ComponentName(context, provider)).map { it to kind }
         }.sortedBy { it.first }
@@ -107,6 +107,7 @@ internal class WidgetRepository(private val context: Context) {
             .put("availability", WidgetCapabilities.availability(context, kinds)).put("registeredKinds", JSONArray(kinds))
             .put("packageName", context.packageName).put("nativeVersion", WidgetCapabilities.API_VERSION).put("revision", snapshot?.revision ?: "")
             .put("courseRefreshNeedsPermission", WidgetCourseAlarm.needsPermission(context))
+            .put("reminderSupport", true)
             .put("widgetBackgroundGuide", WidgetBackgroundSettings.current().guide(context))
             .put("nextCourseRefresh", WidgetCourseAlarm.scheduledAt(context).takeIf { it > 0 }?.let { WidgetClock.format(it, "M月d日 HH:mm") } ?: "")
             .put("cacheState", status).put("instances", instances).toString()

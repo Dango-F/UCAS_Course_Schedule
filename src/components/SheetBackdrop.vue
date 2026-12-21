@@ -39,9 +39,28 @@ export default {
     this.waitForSheet?.disconnect()
     this.sheetSlide?.cancel()
     this.shade?.cancel()
+    this.slotFade?.cancel()
     clearTimeout(this.exitFallback)
   },
   methods: {
+    syncGridSelection(backdrop, closing, duration, easing) {
+      if (!backdrop.classList.contains('grid-add-sheet')) return
+      const slot = backdrop.ownerDocument.querySelector('#calendar-native-root .grid-drag-selection.is-pending')
+      if (!slot) return
+      // Run in the same WebView frame as the sheet. The bridge clears the
+      // gesture state only after the final frame, which can arrive later.
+      const opacity = closing ? 0 : 1
+      if (slot.animate) {
+        if (!closing && !this.slotFade) return
+        const current = Number(getComputedStyle(slot).opacity)
+        this.slotFade?.cancel()
+        this.slotFade = createSurfaceMotion(slot, 'opacity', String, current)
+        this.slotFade.play(opacity, duration, easing)
+      } else {
+        slot.style.transition = 'opacity ' + duration + 'ms ' + easing
+        slot.style.opacity = String(opacity)
+      }
+    },
     setExit(epoch, previous, owner, instance) {
       const backdrop = instance.$el
       const sheet = backdrop?.querySelector?.('[data-sheet-id]')
@@ -77,6 +96,7 @@ export default {
         this.onPreference = event => {
           if (!event.matches) return
           this.shade?.finish()
+          this.slotFade?.finish()
           this.sheetSlide?.finish()
           this.cssFinish?.()
         }
@@ -101,6 +121,7 @@ export default {
           backdrop.removeEventListener('click', ignoreExitClick, true)
         }
         const duration = remainingDuration(fullDuration, epoch, this.sheetSlide.value(), this.shade.value())
+        this.syncGridSelection(backdrop, epoch, duration, easing)
         let pending = 2
         const finished = () => {
           if (--pending === 0 && epoch && backdrop.isConnected && this.sheetEpoch === epoch) owner.callMethod('finishClose', epoch)
@@ -113,6 +134,7 @@ export default {
       sheet.onanimationend = null
       this.cssFinish = null
       if (panelMotion && !fullDuration) {
+        this.syncGridSelection(backdrop, epoch, 0, easing)
         // A zero-duration CSS animation can still present its first keyframe
         // until the next paint. Apply the resting style directly instead.
         backdrop.dataset.sheetDriver = 'instant'
@@ -136,6 +158,7 @@ export default {
         fadeLayer.style.setProperty('--sheet-start-opacity', opacity)
         sheet.style.setProperty('--sheet-start-transform', transform)
       }
+      this.syncGridSelection(backdrop, epoch, duration, easing)
       backdrop.style.setProperty('--sheet-duration', duration + 'ms')
       if (panelMotion) sheet.style.setProperty('--sheet-offset', PANEL_OFFSET + 'px')
       backdrop.style.setProperty('--sheet-easing', easing)

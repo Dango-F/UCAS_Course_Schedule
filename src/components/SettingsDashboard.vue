@@ -33,7 +33,7 @@
         </view>
         <NativeScrollArea class="settings-scroll" hide-scrollbar :reset-when-hidden="section === 'home'">
         <view class="settings-content" :class="{ 'widget-detail-content': section === 'widgets' }">
-      <view class="detail-heading" :class="{ 'widget-detail-heading': section === 'widgets' }">
+      <view v-if="section !== 'reminders'" class="detail-heading" :class="{ 'widget-detail-heading': section === 'widgets' }">
         <view class="detail-title-row">
           <text class="settings-title">{{ sectionInfo.title }}</text>
           <button v-if="section === 'widgets'" class="widget-title-help" aria-label="桌面小组件帮助" @click="widgetSettingsRef?.showHelp()"><AppIcon name="info" :size="18" color="#52718c" /></button>
@@ -43,6 +43,8 @@
       </view>
 
       <WidgetSettings v-if="section === 'widgets'" ref="widgetSettingsRef" :widget-id="widgetId" :visible="visible && routePhase !== 'leaving'" @notice="showWidgetNotice" />
+
+      <CourseReminderSettings v-if="section === 'reminders'" />
 
       <view v-if="section === 'display'" class="settings-section">
         <view class="section-heading"><text class="section-title">课程卡片</text></view>
@@ -215,6 +217,8 @@ import { nativeGlassAvailable, nativeGlassFailed } from '../services/native-glas
 import NavigationMotionSetting from './NavigationMotionSetting.vue'
 import NavigationVisibilitySetting from './NavigationVisibilitySetting.vue'
 import WidgetSettings from './WidgetSettings.vue'
+import CourseReminderSettings from './CourseReminderSettings.vue'
+import { isReminderPlatform } from '../services/course-reminders'
 import WidgetNotice from './WidgetNotice.vue'
 import type { WidgetNoticePayload } from '../domain/widget-guide'
 import { MAX_TEACHING_WEEKS } from '../domain/schedule'
@@ -264,6 +268,7 @@ const sections = {
   appearance: { title:'外观与交互', description:'调整玻璃质感、导航栏和切换动画。' },
   semester: { title:'学期与导入', description:'' },
   widgets: { title:'桌面小组件', description:'不用打开 App，也能看见下一堂课。' },
+  reminders: { title:'课程提醒', description:'' },
   preview: { title:'预览实验室', description:'对比加载动画与示例课表。' },
   about: { title:'关于湖畔课表', description:'' }
 }
@@ -341,11 +346,12 @@ const directoryEntries = computed(() => ({
   display: { label: sections.display.title, description: '教师、考核与节次', icon: 'layout-rows', value: displaySummary.value },
   appearance: { label: sections.appearance.title, description: '玻璃质感与动画', icon: 'settings', value: store.reducedMotion ? '减少动态' : undefined },
   widgets: { label: sections.widgets.title, description: '查看样式并添加小组件', icon: 'grid' },
+  reminders: { label: sections.reminders.title, description: '课前提醒与实时课程', icon: 'clock' },
   preview: { label: sections.preview.title, description: store.isDemo ? '加载动效与示例课表' : '加载动效对比', icon: 'motion' },
   about: { label: sections.about.title, description: '版本、制作者与本地数据', icon: 'lake', value: availableUpdate.value ? '有新版本' : undefined, updateAvailable: !!availableUpdate.value }
 }))
 const directoryGroups: { label: string; entries: Exclude<SettingsSection, 'home'>[] }[] = [
-  { label: '课表', entries: ['semester', 'display'] },
+  { label: '课表', entries: isReminderPlatform() ? ['semester', 'display', 'reminders'] : ['semester', 'display'] },
   { label: '使用体验', entries: ['appearance', 'widgets'] },
   { label: '应用', entries: SHOW_DEVELOPER_TOOLS ? ['preview', 'about'] : ['about'] }
 ]
