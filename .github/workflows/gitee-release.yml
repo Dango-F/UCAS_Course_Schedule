@@ -35,7 +35,7 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -v -b
       - name: Sync and verify public downloads
         env:
-          GITEE_TOKEN: ${{ !inputs.verify_only && secrets.GITEE_TOKEN || '' }}
+          UCAS_COURSE_SCHEDULE_GITEE_RELEASE_TOKEN: ${{ !inputs.verify_only && secrets.UCAS_COURSE_SCHEDULE_GITEE_RELEASE_TOKEN || '' }}
           VERIFY_ONLY: ${{ inputs.verify_only }}
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}

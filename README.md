@@ -97,7 +97,7 @@ npm run dev:h5
 
 ### 同步到 Gitee
 
-[GitHub Actions](https://github.com/Dango-F/UCAS_Course_Schedule/actions/workflows/gitee-release.yml) 在正式版发布、预发布转正式或修改正式版说明时，将标题、说明、正式 APK 和更新清单同步到 [Gitee](https://gitee.com/yukidangofan/ucas-course-schedule/releases)。草稿和 Pre-release 会跳过。仓库维护者需要在 GitHub Actions 的仓库密钥中配置具备镜像仓库写入权限的 `GITEE_TOKEN`。
+[GitHub Actions](https://github.com/Dango-F/UCAS_Course_Schedule/actions/workflows/gitee-release.yml) 在正式版发布、预发布转正式或修改正式版说明时，将标题、说明、正式 APK 和更新清单同步到 [Gitee](https://gitee.com/yukidangofan/ucas-course-schedule/releases)。草稿和 Pre-release 会跳过。仓库维护者需要在 GitHub Actions 的仓库密钥中配置具备镜像仓库写入权限的 `UCAS_COURSE_SCHEDULE_GITEE_RELEASE_TOKEN`。
 
 同步失败后可在 Actions 中重跑。脚本会保留校验一致的文件，补传缺失文件，同名文件内容有差异时停止。也可在 `main` 分支选择 Run workflow 同步最新正式版，勾选 `verify_only` 只核对公开内容。若将来改用 GitHub Actions 自带的 `GITHUB_TOKEN` 发布，需由发布流程显式触发同步。
 

@@ -129,7 +129,7 @@ class MirrorTest(unittest.TestCase):
         self.assertEqual(self.calls, ["PATCH"])
 
     def test_missing_secret(self):
-        with self.assertRaisesRegex(sync.SyncError, "GITEE_TOKEN"):
+        with self.assertRaisesRegex(sync.SyncError, "UCAS_COURSE_SCHEDULE_GITEE_RELEASE_TOKEN"):
             sync.sync(self.tag, "")
         self.assertFalse(self.calls)
 

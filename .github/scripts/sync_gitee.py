@@ -147,7 +147,7 @@ def sync(tag, token, refresh=False, verify_only=False):
     if not TAG.fullmatch(tag):
         raise SyncError("Expected vMAJOR.MINOR.PATCH")
     if not token and not verify_only:
-        raise SyncError("Set GITEE_TOKEN in the repository Actions secrets")
+        raise SyncError("Set UCAS_COURSE_SCHEDULE_GITEE_RELEASE_TOKEN in the repository Actions secrets")
     files = verified_files(source)
     print(f"{tag}: verified GitHub APK, size and SHA-256", flush=True)
     fields = dict(tag_name=tag, name=source["name"] or tag, body=source["body"] or tag, prerelease=False)
@@ -190,7 +190,7 @@ def sync(tag, token, refresh=False, verify_only=False):
 
 if __name__ == "__main__":
     try:
-        sync(os.getenv("RELEASE_TAG", ""), os.getenv("GITEE_TOKEN", ""),
+        sync(os.getenv("RELEASE_TAG", ""), os.getenv("UCAS_COURSE_SCHEDULE_GITEE_RELEASE_TOKEN", ""),
              refresh=os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch",
              verify_only=os.getenv("VERIFY_ONLY") == "true")
     except (SyncError, ValueError, KeyError, TypeError) as exc:
