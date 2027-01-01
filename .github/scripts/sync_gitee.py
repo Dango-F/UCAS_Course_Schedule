@@ -62,7 +62,12 @@ def request(url, *, method="GET", data=None, content_type=None, limit=2**20, opt
 def get_release(endpoint, tag="", optional=False):
     url = endpoint + ("/tags/" + tag if tag else "/latest")
     data = request(url, optional=optional)
-    return json.loads(data) if data is not None else None
+    if data is None:
+        return None
+    release = json.loads(data)
+    # Gitee's web editor saves CRLF, while GitHub's API usually returns LF.
+    release["body"] = (release.get("body") or "").replace("\r\n", "\n").strip()
+    return release
 
 
 def download(base, tag, name, size):
@@ -145,8 +150,7 @@ def sync(tag, token, refresh=False, verify_only=False):
         raise SyncError("Set GITEE_TOKEN in the repository Actions secrets")
     files = verified_files(source)
     print(f"{tag}: verified GitHub APK, size and SHA-256", flush=True)
-    fields = dict(tag_name=tag, name=source["name"] or tag,
-                  body=(source["body"] or tag).replace("\r\n", "\n").strip(), prerelease=False)
+    fields = dict(tag_name=tag, name=source["name"] or tag, body=source["body"] or tag, prerelease=False)
     target = get_release(TARGET, tag, optional=True)
     if verify_only:
         if not target or any(target.get(k) != v for k, v in fields.items()):

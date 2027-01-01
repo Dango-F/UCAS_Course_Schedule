@@ -141,3 +141,12 @@ class MirrorTest(unittest.TestCase):
         self.calls.clear()
         sync.sync("", "", refresh=True, verify_only=True)
         self.assertFalse(self.calls)
+
+    def test_gitee_web_editor_newlines_are_equivalent(self):
+        self.source["body"] = "## 更新\n\n- 新功能"
+        self.run_sync()
+        self.calls.clear()
+        self.target["body"] = "## 更新\r\n\r\n- 新功能\r\n"
+        sync.sync("", "", verify_only=True)
+        self.run_sync()
+        self.assertFalse(self.calls)
