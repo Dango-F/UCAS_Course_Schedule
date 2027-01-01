@@ -7,6 +7,17 @@ from unittest.mock import patch
 import sync_gitee as sync
 
 
+class UploadTest(unittest.TestCase):
+    @patch.object(sync, "build_opener")
+    def test_slow_apk_upload_is_not_repeated_on_timeout(self, opener):
+        send = opener.return_value.open
+        send.side_effect = sync.URLError(TimeoutError())
+        with self.assertRaisesRegex(sync.SyncError, "TimeoutError"):
+            sync.upload("secret-value", 8, "course.apk", bytes(2**20))
+        send.assert_called_once()
+        self.assertGreater(send.call_args.kwargs["timeout"], 75)
+
+
 class MirrorTest(unittest.TestCase):
     def setUp(self):
         self.tag = "v2.0.2"

@@ -7,7 +7,7 @@ import secrets
 import sys
 import time
 from http.client import HTTPException
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 GITHUB = "https://github.com/Dango-F/UCAS_Course_Schedule"
@@ -38,9 +38,12 @@ def request(url, *, method="GET", data=None, content_type=None, limit=2**20, opt
         headers["Content-Type"] = content_type
     req = Request(url, data=data, method=method, headers=headers)
     attempts = 4 if method == "GET" else 1
+    timeout = 75 if data or limit > 2**20 else 20
+    # A single APK upload from a hosted runner can exceed 75 seconds.
+    if method == "POST" and data and len(data) > 2**20:
+        timeout = 420
     for attempt in range(attempts):
         try:
-            timeout = 75 if data or limit > 2**20 else 20
             with build_opener(SafeRedirect).open(req, timeout=timeout) as response:
                 body = response.read(limit + 1)
                 if len(body) > limit:
@@ -52,6 +55,8 @@ def request(url, *, method="GET", data=None, content_type=None, limit=2**20, opt
             reason = f"HTTP {exc.code}"
             if exc.code not in (408, 429, 500, 502, 503, 504):
                 break
+        except URLError as exc:
+            reason = type(exc.reason).__name__
         except (OSError, HTTPException) as exc:
             reason = type(exc).__name__
         if attempt + 1 < attempts:
