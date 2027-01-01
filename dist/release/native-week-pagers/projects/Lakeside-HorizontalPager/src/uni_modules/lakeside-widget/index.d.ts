@@ -11,3 +11,5 @@ export function openCourseRefreshSettings(): boolean
 export function openWidgetBackgroundSettings(): boolean
 export function requestPinWidget(kind: string): string
 export function consumePendingAction(): string | null
+export function downloadPackage(options: { url: string; size: number; sha256: string; complete: (result: string) => void }): void
+export function openDownloads(): boolean

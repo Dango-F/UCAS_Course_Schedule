@@ -12,8 +12,8 @@
       <view v-if="highlights.length" class="release-notes">
         <text v-for="(line, i) in highlights" :key="i">{{ line }}</text>
       </view>
-      <button class="primary-button" @click="download">前往 GitHub 下载<AppIcon name="arrow" :size="17" color="#ffffff" /></button>
-      <text class="release-proxy-hint">下载较慢时，可使用代理。</text>
+      <button class="primary-button" :disabled="!!status" @click="download">{{ status || '下载安装包' }}<AppIcon name="arrow" :size="17" color="#ffffff" /></button>
+      <text class="release-source-hint">优先从 Gitee 下载，失败时自动切换到 GitHub。</text>
       <view class="release-actions">
         <button @click="emit('dismiss', false)">明天提醒</button>
         <button @click="emit('dismiss', true)">跳过此版本</button>
@@ -23,22 +23,54 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+// #ifdef APP-PLUS
+import * as plugin from '@/uni_modules/lakeside-widget'
+// #endif
 import AppIcon from './AppIcon.vue'
 import BottomSheet from './BottomSheet.vue'
-import { installedVersion, openReleasePage, type AppRelease } from '../services/app-update'
+import { installedVersion, downloadUpdate, type TransferResult, type AppRelease } from '../services/app-update'
 
 const props = defineProps<{ open: boolean; release: AppRelease | null; reducedMotion: boolean }>()
 const emit = defineEmits<{ dismiss: [ignore: boolean] }>()
 const sizeLabel = computed(() => ((props.release?.size || 0) / 1048576).toFixed(1) + ' MB')
-// The sheet previews release notes. The complete formatted text is on the download page.
+// Show the first three non-heading lines of the release.
 const highlights = computed(() => (props.release?.notes || '').split(/\r?\n/)
   .map(line => line.trim()).filter(line => line && !line.startsWith('#'))
   .slice(0, 3).map(line => line.replace(/^[-*+]\s+/, '').replace(/\*\*|__/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')))
-function download() {
-  if (!props.release) return
-  openReleasePage(props.release)
-  emit('dismiss', false)
+const status = ref('')
+function transfer(url: string, size: number, sha256: string): Promise<TransferResult> {
+  return new Promise((resolve, reject) => {
+    // #ifdef APP-PLUS
+    plugin.downloadPackage({ url, size, sha256, complete: result => {
+      resolve(result === 'ok' || result === 'storage' ? result : 'failed')
+    } })
+    // #endif
+    // #ifndef APP-PLUS
+    reject(new Error('Android only'))
+    // #endif
+  })
+}
+async function download() {
+  const release = props.release
+  if (!release || status.value) return
+  const result = await downloadUpdate(release, transfer, source => { status.value = source + ' 下载中…' })
+  status.value = ''
+  if (result === 'ok') {
+    if (props.open && props.release === release) emit('dismiss', false)
+    uni.showModal({
+      title: '安装包已校验', content: '请在系统下载列表中打开 ' + release.apk + ' 完成安装。',
+      confirmText: '查看下载', cancelText: '稍后',
+      success: res => {
+        // #ifdef APP-PLUS
+        if (res.confirm && !plugin.openDownloads()) uni.showToast({ title: '请在文件管理中查看下载', icon: 'none' })
+        // #endif
+      }
+    })
+  } else {
+    uni.showModal({ title: result === 'storage' ? '保存失败' : '下载失败', showCancel: false,
+      content: result === 'storage' ? '请检查存储空间后重试。' : '两个下载源均未能提供完整安装包，请稍后重试。' })
+  }
 }
 </script>
 
@@ -51,7 +83,7 @@ function download() {
 .release-notes { display:grid; gap:4px; padding:9px 16px; margin-bottom:10px; border-radius:12px; background:#f6f8fc; }
 .release-notes text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; color:#435970; font-size:13px; line-height:1.5; }
 .release .primary-button { width:100%; }
-.release-proxy-hint { display:block; margin-top:5px; color:#687a8d; font-size:11px; line-height:1.45; text-align:center; }
+.release-source-hint { display:block; margin-top:5px; color:#687a8d; font-size:11px; line-height:1.45; text-align:center; }
 .release-actions { display:flex; gap:6px; margin-top:2px; }
 .release-actions button { display:flex; align-items:center; justify-content:center; flex:1; min-height:44px; border-radius:12px; color:#536d86; font-size:13px; }
 </style>

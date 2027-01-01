@@ -8,7 +8,7 @@
 
 - [GitHub Releases 下载正式 APK](https://github.com/Dango-F/UCAS_Course_Schedule/releases/latest)。Android 最低支持 6.0（API 23），原生玻璃需要 Android 13 或更新版本。
 - 从旧正式包升级时可以直接覆盖安装，保留已保存的课表。并行测试 APK 使用独立包名，课表数据各自保存。
-- 在「设置 → 关于湖畔课表」手动检查更新。应用也会在每天首次联网打开或回到前台时检查 GitHub，提示后可查看更新内容、前往下载、明天提醒或跳过该版本。访问 GitHub 较慢时，可使用代理。
+- 在「设置 → 关于湖畔课表」手动检查更新。应用也会在每天首次联网打开或回到前台时检查正式版。从 2.0.2 起，检查更新和下载均优先使用 Gitee，失败时自动切换到 GitHub。旧版仍只从 GitHub 检查更新。详见 [2.0.2 更新说明](docs/release-notes-2.0.2.md)。
 
 ## 真机预览
 
@@ -93,7 +93,7 @@ npm run dev:h5
 3. 手机开启 USB 调试，连接电脑后选择“运行到手机或模拟器”。编译器与运行基座应保持兼容。
 4. 调试 Android 小组件时，需要包含 `lakeside-widget` UTS 插件的自定义基座。更新 Kotlin、Manifest 或原生资源后，应重新构建原生基座或 APK。
 5. 打包 ViewPager2 正式版时，在 HBuilderX 中导入 [`Lakeside-ViewPager2`](dist/release/native-week-pagers/projects/Lakeside-ViewPager2)，选择「发行 → 原生 App → 云打包」。使用 Android 正式包、安心打包和与旧版相同的 DCloud 云端证书，正式包名为 `ucas.course.schedule`。
-6. GitHub 正式 Release 的标签使用 `v<versionName>`，上传正式 APK 和 `update.json`。配置中的 `versionCode`、`versionName`、`apk`、`sha256` 分别对应安装包内部版本码、版本名、资产文件名和 SHA-256。版本码须高于前一个正式版本。
+6. Gitee 和 GitHub 正式 Release 的标签统一使用 `v<versionName>`，两处上传同一份正式 APK 和 `update.json`。配置中的 `versionCode`、`versionName`、`apk`、`size`、`sha256` 分别对应安装包内部版本码、版本名、资产文件名、字节数和 SHA-256。版本码须高于前一个正式版本。
 
 `npm run build:app` 生成 App 资源。正式 APK 由 HBuilderX 生成，并应检查 ViewPager2、原生玻璃、小组件 Provider、签名和版本信息。历史正式包验证方法见 [Android 正式包说明](docs/android-widget-release.md)。
 

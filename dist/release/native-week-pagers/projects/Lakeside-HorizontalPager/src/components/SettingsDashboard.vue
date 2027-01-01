@@ -191,7 +191,7 @@
           <SettingsEntry icon="refresh" :label="checkingUpdate ? '正在检查更新…' : '检查更新'"
             :description="updateMessage || '每天首次联网打开或回到前台时检查'" :update-available="!!availableUpdate" :aria-busy="checkingUpdate" @click="checkManually" />
         </view>
-        <text v-if="androidUpdates" class="update-proxy-hint">连接 GitHub 较慢时，可使用代理。</text>
+        <text v-if="androidUpdates" class="update-source-hint">优先使用 Gitee，失败时自动切换到 GitHub。</text>
         <view class="about-data"><AppIcon name="shield" :size="22" color="#587f80"/><view><text>数据留在你的设备</text><text>导入的课表、玻璃通透度和切换效果保存在本地。教师、考核、节次显示和减少动画设置在本次运行中生效。</text></view></view>
         <view class="settings-note"><AppIcon name="info" :size="17" color="#8093a8"/><text>{{ store.isDemo ? '当前为课表预览，编辑仅在本次使用期间有效。请从「学期与导入」导入自己的课表。' : '重新导入会先展示读取结果供你确认。请保管好设备上的课表数据。' }}</text></view>
       </view>
@@ -492,7 +492,7 @@ onUnmounted(() => {
 .about-maker { margin-top:18px; color:#657e98; font-size:11px; font-weight:550; }
 .about-version { margin-top:8px; color:#8b9caf; font-size:10px; }
 .update-links { margin-top:12px; }
-.update-proxy-hint { display:block; margin:6px 12px 0; color:#687a8d; font-size:11px; line-height:1.45; }
+.update-source-hint { display:block; margin:6px 12px 0; color:#687a8d; font-size:11px; line-height:1.45; }
 .about-data { display:flex; align-items:flex-start; gap:12px; margin:23px 4px; }
 .about-data > view:last-child { display:flex; flex-direction:column; gap:7px; }
 .about-data text:first-child { color:#32465e; font-size:13px; font-weight:550; }

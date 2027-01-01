@@ -1,6 +1,6 @@
-import { LakesideWidgetBridge } from 'com.lakeside.widget'
+import { LakesideWidgetBridge, UpdateDownload } from 'com.lakeside.widget'
 import { SyncSnapshot, GetWidgetState, UpdateWidgetOptions, ScheduleCourseRefresh, OpenCourseRefreshSettings, OpenWidgetBackgroundSettings, RequestPinWidget, ConsumePendingAction } from '../interface.uts'
-import { GetCourseReminders, SetCourseReminders, OpenReminderSettings } from '../interface.uts'
+import { DownloadPackage, OpenDownloads, GetCourseReminders, SetCourseReminders, OpenReminderSettings } from '../interface.uts'
 export const getCourseReminders: GetCourseReminders = () => LakesideWidgetBridge.getCourseReminders(UTSAndroid.getAppContext()!)
 export const setCourseReminders: SetCourseReminders = (options) => {
   LakesideWidgetBridge.setCourseReminders(UTSAndroid.getAppContext()!, options.settingsJson, (result: string) => { options.complete(result) })
@@ -20,3 +20,7 @@ export const openCourseRefreshSettings: OpenCourseRefreshSettings = () => Lakesi
 export const openWidgetBackgroundSettings: OpenWidgetBackgroundSettings = () => LakesideWidgetBridge.openWidgetBackgroundSettings(UTSAndroid.getAppContext()!)
 export const requestPinWidget: RequestPinWidget = (kind) => LakesideWidgetBridge.requestPinWidget(UTSAndroid.getAppContext()!, kind)
 export const consumePendingAction: ConsumePendingAction = () => LakesideWidgetBridge.consumePendingAction(UTSAndroid.getAppContext()!)
+export const downloadPackage: DownloadPackage = (options) => {
+  UpdateDownload.fetch(UTSAndroid.getAppContext()!, options.url, options.size.toInt(), options.sha256, (result: string) => { options.complete(result) })
+}
+export const openDownloads: OpenDownloads = () => UpdateDownload.openDownloads(UTSAndroid.getAppContext()!)

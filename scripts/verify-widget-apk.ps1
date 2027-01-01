@@ -117,7 +117,7 @@ if ($widgetFailed.Count) {
 Write-Host 'Package identity, signing, widget components, DEX classes and resources passed static inspection.'
 if ($WriteUpdateManifest) {
     $releasePath = Join-Path (Split-Path -Parent $widgetApk) 'update.json'
-    $releaseMetadata = [ordered]@{ versionCode=[int]$releaseSource.versionCode; versionName=$releaseSource.versionName; apk=$releaseApkName; sha256=$widgetReport.sha256.ToLowerInvariant() }
+    $releaseMetadata = [ordered]@{ versionCode=[int]$releaseSource.versionCode; versionName=$releaseSource.versionName; apk=$releaseApkName; size=(Get-Item -LiteralPath $widgetApk).Length; sha256=$widgetReport.sha256.ToLowerInvariant() }
     [IO.File]::WriteAllText($releasePath, ($releaseMetadata | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     Write-Host "Release assets: $widgetApk and $releasePath"
 }

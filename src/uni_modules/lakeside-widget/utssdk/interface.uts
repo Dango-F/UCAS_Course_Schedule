@@ -13,3 +13,6 @@ export type OpenCourseRefreshSettings = () => boolean
 export type OpenWidgetBackgroundSettings = () => boolean
 export type RequestPinWidget = (kind: string) => string
 export type ConsumePendingAction = () => string | null
+export type PackageOptions = { url: string; size: number; sha256: string; complete: (result: string) => void }
+export type DownloadPackage = (options: PackageOptions) => void
+export type OpenDownloads = () => boolean
