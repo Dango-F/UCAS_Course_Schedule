@@ -8,7 +8,7 @@
 
 - [GitHub Releases 下载正式 APK](https://github.com/Dango-F/UCAS_Course_Schedule/releases/latest)。Android 最低支持 6.0（API 23），原生玻璃需要 Android 13 或更新版本。
 - 从旧正式包升级时可以直接覆盖安装，保留已保存的课表。并行测试 APK 使用独立包名，课表数据各自保存。
-- 在「设置 → 关于湖畔课表」手动检查更新。应用也会在每天首次联网打开或回到前台时检查正式版。从 2.0.2 起，检查更新和下载均优先使用 Gitee，失败时自动切换到 GitHub。旧版仍只从 GitHub 检查更新。详见 [2.0.2 更新说明](docs/release-notes-2.0.2.md)。
+- 在「设置 → 关于湖畔课表」手动检查更新。应用也会在每天首次联网打开或回到前台时检查正式版。从 2.0.2 起，检查更新和下载均优先使用 Gitee，失败时自动切换到 GitHub。旧版仍只从 GitHub 检查更新。详见 [2.0.3 更新说明](docs/release-notes-2.0.3.md)。
 
 ## 真机预览
 

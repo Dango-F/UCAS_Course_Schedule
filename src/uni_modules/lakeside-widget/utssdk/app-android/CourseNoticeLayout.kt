@@ -16,13 +16,21 @@ internal data class CourseNoticeText(val title: String, val body: String)
 internal val isHonorDevice: Boolean
     get() = Build.BRAND.equals("HONOR", true) || Build.MANUFACTURER.equals("HONOR", true)
 
+internal val magicOsLiveCard get() = Build.VERSION.SDK_INT >= 37 && isHonorDevice
+
 internal class CourseNoticeLayout(context: Context, upcoming: Boolean) {
     private val metrics = context.resources.displayMetrics
     private val honor = isHonorDevice
-    // The shade and the expanded island share the same fields. Size for the
-    // narrower shade and keep the same right edge on both rows.
-    private val width = minOf(metrics.widthPixels.toFloat(), 360f * metrics.density) -
-        (if (honor) 76f else 94f) * metrics.density
+    // The shade and island share the same text. On MagicOS 11 the narrower
+    // shade has 12dp of outer and 12dp of inner padding on each side. Leave
+    // 2dp for the trailing glyph's side bearing and space rounding.
+    private val width = if (magicOsLiveCard && context.resources.configuration.smallestScreenWidthDp < 600) {
+        minOf(metrics.widthPixels, metrics.heightPixels) - 50f * metrics.density
+    } else {
+        minOf(metrics.widthPixels.toFloat(), 360f * metrics.density) -
+            (if (honor) 76f else 94f) * metrics.density
+    }
+    private val maxAdvance = width + 2f * metrics.density - 1f
 
     private fun paint(sp: Float, face: Typeface) = TextPaint().apply {
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics).roundToInt().toFloat()
@@ -35,7 +43,12 @@ internal class CourseNoticeLayout(context: Context, upcoming: Boolean) {
 
     fun format(item: CourseNotice): CourseNoticeText? {
         if (item.courses.size == 1) {
-            val title = heading.line(listOf(item.course.name, item.course.reminderTime), shorten = true) ?: return null
+            // The entire time range must fit even when the name is long.
+            val time = item.course.reminderTime
+            val nameWidth = width - heading.measureText(time) - heading.measureText("\u2003")
+            if (nameWidth <= 0f) return null
+            val name = TextUtils.ellipsize(item.course.name, heading, nameWidth, TextUtils.TruncateAt.END)
+            val title = heading.line(listOf(name.toString(), time)) ?: return null
             val details = if (item.secondaryText.isBlank()) item.location
                 else body.line(listOf(item.location, item.secondaryText), shorten = true) ?: item.course.reminderPeople
             return CourseNoticeText(title, details)
@@ -45,14 +58,22 @@ internal class CourseNoticeLayout(context: Context, upcoming: Boolean) {
         // the same column across all three lines, even when the times differ.
         val rows = item.visibleCourses
         val names = heading.line(rows.map { it.name }, shorten = true) ?: return null
-        val rooms = body.line(rows.map { it.reminderPeople }, shorten = true) ?: return null
+        val roomWidth = body.columnWidth(rows.size)
+        val rooms = body.line(rows.map { row ->
+            row.reminderColumn { body.measureText(it) <= roomWidth }
+        }, shorten = true) ?: return null
         val times = body.line(rows.map { it.reminderTime }) ?: return null
         return CourseNoticeText(names, "$rooms\n$times")
     }
 
+    private fun TextPaint.columnGap(count: Int) = measureText("\u2003") * if (count == 3) 0.6f else 1f
+
+    private fun TextPaint.columnWidth(count: Int) = (width - columnGap(count) * (count - 1)) / count
+
     private fun TextPaint.line(values: List<String>, shorten: Boolean = false): String? {
         val em = measureText("\u2003")
-        val available = width - em * (values.size - 1)
+        val minGap = columnGap(values.size)
+        val available = width - minGap * (values.size - 1)
         if (em <= 0f || available <= 0f) return null
         val cells = values.mapIndexed { index, raw ->
             val value = raw.replace('\n', ' ').replace('\r', ' ').trim()
@@ -74,19 +95,23 @@ internal class CourseNoticeLayout(context: Context, upcoming: Boolean) {
             val bounds = Rect()
             getTextBounds(cell, 0, cell.length, bounds)
             val edge = if (bounds.isEmpty) advance else bounds.right.toFloat()
-            val start = if (i == cells.lastIndex) width - edge else (width - advance) / 2
+            val last = i == cells.lastIndex
+            val start = if (last) width - edge else (width - advance) / 2
             val gap = start - cursor
-            if (gap < em * 0.9f) return null
-            val spaces = spacing(gap, em)
+            if (gap < minGap * 0.9f) return null
+            // A final "1" can have more trailing space than the reserve.
+            // Limit the spacer, never drop the time to the next line.
+            val limit = if (last) maxAdvance - cursor - advance else Float.MAX_VALUE
+            val spaces = spacing(minOf(gap, limit), em, limit)
             result.append(spaces).append(cell)
             cursor += measureText(spaces) + advance
         }
-        return result.toString().takeIf { measureText(it) <= width + 2f * metrics.density }
+        return result.toString().takeIf { measureText(it) <= maxAdvance }
     }
 
     // Measure the actual spaces in this font. Quarter-em advances are not
     // necessarily a quarter of an em after the system rounds them to pixels.
-    private fun TextPaint.spacing(gap: Float, em: Float): String {
+    private fun TextPaint.spacing(gap: Float, em: Float, limit: Float): String {
         val quarter = measureText("\u2005")
         val fine = if (honor) measureText("\u200a") else 0f
         var best = ""
@@ -96,7 +121,8 @@ internal class CourseNoticeLayout(context: Context, upcoming: Boolean) {
             if (remaining < 0) break
             val count = (remaining / em).toInt().coerceAtMost(48)
             val rest = remaining - count * em
-            val hairs = if (fine > 0f) (rest / fine).roundToInt().coerceAtMost(10) else 0
+            val base = q * quarter + count * em
+            val hairs = if (fine > 0f) minOf(10, (rest / fine).roundToInt(), ((limit - base) / fine).toInt()) else 0
             val delta = abs(rest - hairs * fine)
             if (delta < error) {
                 best = "\u2003".repeat(count) + "\u2005".repeat(q) + "\u200a".repeat(hairs)

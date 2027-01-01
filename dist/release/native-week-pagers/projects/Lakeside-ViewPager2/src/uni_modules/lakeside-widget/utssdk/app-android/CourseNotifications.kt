@@ -23,6 +23,7 @@ internal class CourseNotifications(private val context: Context) {
         const val LIVE_ID = 71002
         fun channelId(before: Boolean) = if (before) "ls_course_before" else "ls_course_live"
         fun id(before: Boolean) = if (before) 71001 else LIVE_ID
+        private const val KEEP_BEFORE = "com.lakeside.widget.keepBefore"
         const val PROMOTE = "android.requestPromotedOngoing"
         // The installed HBuilderX compiler still targets API 35.
         private val shortText by lazy {
@@ -157,9 +158,15 @@ internal class CourseNotifications(private val context: Context) {
         val title = compact?.title ?: if (grouped) item.groupTitle else row.name
         val details = compact?.body ?: item.details
         val percent = item.percent(now)
-        val status = item.status(percent)
+        // MagicOS uses only the subtext in a narrow live header. The ordinary
+        // template already supplies the full app label and running countdown.
+        val status = item.status(percent, compactHeader = magicOsLiveCard && promote)
         val hide = hideIntent(before, token)
-        val builder = if (api >= 26) Notification.Builder(context, channelId(before)) else Notification.Builder(context)
+        // On MagicOS 11, refreshing a promoted card on the alert channel
+        // can leave inert capsule permission buttons. Keep the initial alert
+        // audible and send silent countdown updates via the live channel.
+        val channel = channelId(before && !(magicOsLiveCard && promote && isUpdate))
+        val builder = if (api >= 26) Notification.Builder(context, channel) else Notification.Builder(context)
         builder.setSmallIcon(icon).setColor(Color.rgb(66, 107, 142))
             .setContentTitle(title)
             .setContentText(details).setSubText(status)
@@ -171,14 +178,19 @@ internal class CourseNotifications(private val context: Context) {
         if (!options.lockDetails) {
             // Where the lock screen redacts private content, still give the user
             // a useful indication without revealing a name, location or teacher.
-            val summary = if (api >= 26) Notification.Builder(context, channelId(before)) else Notification.Builder(context)
+            val summary = if (api >= 26) Notification.Builder(context, channel) else Notification.Builder(context)
             builder.setPublicVersion(summary.setSmallIcon(icon)
                 .setContentTitle(if (before) "即将上课" else "正在上课")
                 .setContentText(if (before) "${row.startTime} 上课" else "${row.endTime} 下课")
                 .setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(false).build())
         }
         if (before) {
-            builder.setStyle(Notification.BigTextStyle().bigText(details))
+            val expanded = Notification.BigTextStyle().bigText(details)
+            if (isHonorDevice) {
+                // Keep the same header when MagicOS switches between shade templates.
+                expanded.setBigContentTitle(title).setSummaryText(status)
+            }
+            builder.setStyle(expanded)
         } else {
             val style = if (enhanced) progressStyle(percent, icon) else null
             if (style != null) builder.setStyle(style)
@@ -190,7 +202,13 @@ internal class CourseNotifications(private val context: Context) {
         else if (before && !isUpdate) builder.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
         // Only the original alert may make sound. A previously cleared alert may
         // now be entering its separate, silent countdown with the same system ID.
-        if (api >= 26 && (before || api >= 36 && isHonorDevice)) {
+        if (api >= 26 && before && isHonorDevice) {
+            // An in-place refresh already has ONLY_ALERT_ONCE.
+            // Keep group muting for chip changes and silent re-posts after dismissal.
+            if (isUpdate && (requestLive || visibleNotice(id(true)) == null)) {
+                builder.setGroup(channelId(true)).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+            }
+        } else if (api >= 26 && (before || api >= 36 && isHonorDevice)) {
             builder.setGroup(channelId(before))
             if (isUpdate) builder.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         }
@@ -210,6 +228,8 @@ internal class CourseNotifications(private val context: Context) {
         }
         val built = builder.build()
         val notification = if (promote) compatibleLiveStyle(built) else built
+        // Android also sets NO_CLEAR on foreground services, independently of the user's choice.
+        if (magicOsLiveCard && pinned) notification.extras.putBoolean(KEEP_BEFORE, true)
         if (pinned) notification.flags = notification.flags or Notification.FLAG_NO_CLEAR
         if (focusVersion >= 2) XiaomiCourseFocus.attach(context, notification, icon, item, now, focusVersion)
         return notification
@@ -224,10 +244,29 @@ internal class CourseNotifications(private val context: Context) {
             if (manager.activeNotifications.none { it.id == id(true) && it.notification.`when` == item.until }) return
             val builder = Notification.Builder.recoverBuilder(context, posted.clone())
             shortText?.invoke(builder, null)
-            if (isHonorDevice) builder.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+            if (magicOsLiveCard) builder.setChannelId(channelId(false))
+            if (isHonorDevice) builder.setGroup(channelId(true)).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             manager.notify(id(true), builder.setTimeoutAfter(remaining).build())
         }.onFailure { Log.w("LakesideReminder", "Could not restore the system timer", it) }
     }
+
+    // Foreground widget refreshes also reconcile reminders. Reposting identical
+    // content can recreate the system's live-notification consent panel.
+    private fun visibleNotice(id: Int): Notification? = runCatching {
+        manager.activeNotifications.firstOrNull { it.id == id && it.tag == null }?.notification
+    }.getOrNull()
+
+    private fun sameContent(old: Notification, next: Notification): Boolean =
+        old.`when` == next.`when` && old.visibility == next.visibility &&
+            old.contentIntent == next.contentIntent && old.deleteIntent == next.deleteIntent &&
+            (old.flags xor next.flags) and Notification.FLAG_ONGOING_EVENT == 0 &&
+            old.extras.getBoolean(KEEP_BEFORE) == next.extras.getBoolean(KEEP_BEFORE) &&
+            old.extras.getBoolean(PROMOTE) == next.extras.getBoolean(PROMOTE) &&
+            old.extras.getInt(Notification.EXTRA_PROGRESS) == next.extras.getInt(Notification.EXTRA_PROGRESS) &&
+            listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_SUB_TEXT,
+                Notification.EXTRA_TEMPLATE, "android.shortCriticalText").all {
+                old.extras.getCharSequence(it)?.toString() == next.extras.getCharSequence(it)?.toString()
+            }
 
     fun render(before: Boolean, item: CourseNotice?, now: Long, prefs: SharedPreferences, options: ReminderOptions): Boolean {
         val key = channelId(before)
@@ -251,7 +290,10 @@ internal class CourseNotifications(private val context: Context) {
                 prefs.edit().putString(key, token).putStringSet("$key.lessons", item.identities).remove("$key.hidden").apply()
             }
             val posted = try {
-                build(item, now, token, options, enhanced = true, isUpdate = isUpdate).also { manager.notify(id, it) }
+                build(item, now, token, options, enhanced = true, isUpdate = isUpdate).also {
+                    val old = if (magicOsLiveCard && previous == token) visibleNotice(id) else null
+                    if (old == null || !sameContent(old, it)) manager.notify(id, it)
+                }
             } catch (error: Exception) {
                 Log.w("LakesideReminder", "Retrying with a standard notification", error)
                 build(item, now, token, options, enhanced = false, isUpdate = isUpdate).also { manager.notify(id, it) }

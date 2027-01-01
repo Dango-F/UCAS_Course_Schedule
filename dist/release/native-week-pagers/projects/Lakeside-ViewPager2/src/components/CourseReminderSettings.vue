@@ -238,6 +238,7 @@ const notificationHint = computed(() => {
   const s = state.value
   if (!s?.allowed) return '先打开「允许通知」，再开启课前提醒和实时课程。'
   const channels = s.android < 26 ? '允许横幅和锁屏通知。' : '允许两类课程通知在锁屏显示。'
+  if (s.honor && s.android >= 37 && s.live) return channels + '开启「灵动胶囊」。若通知顶部只剩箭头，请关闭「置顶通知」。'
   return channels + (s.live ? `如有「${capsuleName.value}」选项，请开启。` : '')
 })
 function refresh() { state.value = readReminders() }

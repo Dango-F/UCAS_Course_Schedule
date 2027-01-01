@@ -60,7 +60,7 @@ fun main(args: Array<String>) {
             check(item.requestLive == visible && plan.nextAt == next)
             check(item.until == tracked.end && item.liveChangeAt == next.takeIf { it < tracked.end })
             check((item.chipText(whenMs) != null) == visible)
-            check(item.dismissalKey == CourseNotice(listOf(tracked), false).dismissalKey)
+            check(item.key == CourseNotice(listOf(tracked), false).key)
         }
         checkPhase(tracked.start, true, openingEnd)
         checkPhase(openingEnd - 1, true, openingEnd)
@@ -71,25 +71,47 @@ fun main(args: Array<String>) {
         check(reminder("11:06", options).current!!.percent(at("2026-10-12", "11:06")) == 97)
         check(reminder("11:10", options).current == null)
     }
+    test("Dismissing a live reminder hides the gap but permits one separate closing window") {
+        val lesson = tracked.copy(end = tracked.start + 45 * 60_000L)
+        val day = reminderDay.copy(courses = listOf(lesson))
+        fun current(elapsed: Long) = CourseReminderPlan.at(day, both, lesson.start + elapsed).current!!
+        val hidden = current(3 * 60_000L).dismissalKey
+        val closingAt = 35 * 60_000L
+        check(current(9 * 60_000L).dismissalKey == hidden)
+        check(current(10 * 60_000L).dismissalKey == hidden)
+        check(current(closingAt - 1).dismissalKey == hidden)
+        check(current(closingAt - 1).liveChangeAt == lesson.start + closingAt)
+        val closing = current(closingAt)
+        check(closing.requestLive && closing.dismissalKey != hidden)
+        check(closing.percent(lesson.start + closingAt) == 77)
+        check(current(45 * 60_000L - 1).dismissalKey == closing.dismissalKey)
+        check(reminder("18:30").current!!.dismissalKey != closing.dismissalKey)
+    }
     test("Short and touching windows keep the chip continuous; optional windows do not arm unused alarms") {
         for (duration in listOf(5, 19, 20)) {
             val short = tracked.copy(end = tracked.start + duration * 60000L)
             val data = reminderDay.copy(courses = listOf(short))
             val plan = CourseReminderPlan.at(data, both, tracked.start)
             check(plan.current!!.requestLive && plan.nextAt == short.end)
+            val last = CourseReminderPlan.at(data, both, short.end - 1).current!!
+            check(last.dismissalKey == plan.current.dismissalKey)
         }
         val onlyEnd = both.copy(liveStartMinutes = 0, liveEndMinutes = 5)
         val onlyStart = both.copy(liveEndMinutes = 0)
         check(reminder("08:30", onlyEnd).current?.requestLive == false)
         check(reminder("08:30", onlyEnd).nextAt == tracked.end - 5 * 60000L)
         check(reminder("11:05", onlyEnd).current?.requestLive == true)
+        check(reminder("11:05", onlyEnd).current!!.dismissalKey != reminder("08:30", onlyEnd).current!!.dismissalKey)
         check(reminder("08:30", onlyStart).current?.requestLive == true)
         check(reminder("11:06", onlyStart).current?.requestLive == false)
         check(reminder("08:40", onlyStart).nextAt == tracked.end)
+        check(reminder("11:05", onlyStart).current!!.dismissalKey == reminder("08:30", onlyStart).current!!.dismissalKey)
         val shade = reminder("08:30", onlyStart.copy(liveStartMinutes = 0))
         check(shade.current?.requestLive == false && shade.nextAt == tracked.end)
-        val full = reminder("09:30", both.copy(liveStartMinutes = LIVE_FULL_CLASS))
+        val fullClass = both.copy(liveStartMinutes = LIVE_FULL_CLASS)
+        val full = reminder("09:30", fullClass)
         check(full.current?.requestLive == true && full.nextAt == tracked.end)
+        check(full.current.dismissalKey == reminder("11:09", fullClass).current!!.dismissalKey)
         check(runCatching { both.copy(liveStartMinutes = -2) }.isFailure)
         check(runCatching { both.copy(liveEndMinutes = -1) }.isFailure)
         check(runCatching { both.copy(liveEndMinutes = 61) }.isFailure)
@@ -224,6 +246,29 @@ fun main(args: Array<String>) {
             check(actual.details == "教二楼104 · 周晓飞等 · ${meeting.reminderTime}")
             check(missing.copy(courses = listOf(meeting.copy(teacher = "", startSection = 0, endSection = 0))).secondaryText.isEmpty())
         }
+    }
+    test("Only a live capsule uses the compact header, including for temporary activities") {
+        val event = tracked.copy(name = "test · 活动", teacher = "", location = "",
+            startSection = 0, endSection = 0, startTime = "21:57", endTime = "22:04")
+        val plain = CourseNotice(listOf(event), upcoming = true)
+        check(plain.status(0, compactHeader = true) == "即将上课")
+        check(plain.details == "地点待确认 · 21:57–22:04")
+        val live = plain.copy(requestLive = true)
+        check(live.status(0) == "即将上课")
+        check(live.status(0, compactHeader = true) == "湖畔 · 即将上课")
+        check(live.copy(upcoming = false).status(74, compactHeader = true) == "正在上课 · 74%")
+        check(live.copy(courses = listOf(event, event.copy(id = "b")))
+            .status(0, compactHeader = true) == "即将上课·冲突")
+    }
+    test("Narrow columns keep the room number and include only complete teacher names") {
+        val meeting = tracked.copy(teacher = "周晓飞", location = "教二楼104")
+        check(meeting.reminderColumn { true } == "教二楼104 · 周晓飞")
+        check(meeting.reminderColumn { it.length <= 9 } == "教二104 周晓飞")
+        check(meeting.reminderColumn { ' ' !in it } == "教二104\u200A周晓飞")
+        check(meeting.reminderColumn { it.length <= 6 } == "教二楼104")
+        check(meeting.reminderColumn { it.length <= 5 } == "教二104")
+        check(meeting.copy(location = "", teacher = "").reminderColumn { false } == "地点待确认")
+        check(meeting.reminderPeople == "教二楼104 · 周晓飞")
     }
     test("Every class starts at zero and reaches the middle at its own halftime") {
         val otherDay = tracked.copy(id = "other day", date = "2026-10-11",

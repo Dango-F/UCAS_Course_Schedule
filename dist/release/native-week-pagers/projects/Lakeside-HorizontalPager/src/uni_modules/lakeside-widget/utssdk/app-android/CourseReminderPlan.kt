@@ -31,6 +31,30 @@ internal val WidgetCourse.reminderTeacher get() = WidgetText.teacherSummary(teac
 internal val WidgetCourse.reminderPeople get() = listOf(reminderLocation, reminderTeacher)
     .filter { it.isNotBlank() }.joinToString(" · ")
 
+private val teachingBuilding = Regex("""^教([一二三四五六七八九十0-9]+)楼(?=[A-Za-z0-9])""")
+private val WidgetCourse.shortRoom get() = location.filterNot { it.isWhitespace() }
+    .replace(teachingBuilding, "教$1")
+
+// Preserve the room number in narrow conflict columns. Never leave a dangling
+// separator or a single fragment of a teacher's name.
+internal fun WidgetCourse.reminderColumn(fits: (String) -> Boolean): String {
+    val full = reminderPeople
+    if (fits(full)) return full
+    val room = shortRoom.ifEmpty { reminderLocation }
+    val teacher = reminderTeacher
+    if (teacher.isNotEmpty()) {
+        val compact = "$room $teacher"
+        if (fits(compact)) return compact
+        // A three-column ProgressStyle uses a larger font than the countdown.
+        // A hair space can retain both fields when the room ends in a number.
+        if (room.last().isDigit()) {
+            val narrow = "$room\u200A$teacher"
+            if (fits(narrow)) return narrow
+        }
+    }
+    return if (fits(reminderLocation)) reminderLocation else room
+}
+
 internal enum class CourseIndicator { UPCOMING, PROGRESS, CONFLICT }
 
 internal const val CHIP_PHASE = 5_000L
@@ -39,7 +63,8 @@ private const val COUNTDOWN_ONLY = 60_000L
 internal data class CourseNotice(
     val courses: List<WidgetCourse>, val upcoming: Boolean, val requestLive: Boolean = !upcoming,
     val countdownMinutes: Int = DEFAULT_COUNTDOWN_MINUTES,
-    val liveChangeAt: Long? = null
+    val liveChangeAt: Long? = null,
+    private val inSeparateClosingWindow: Boolean = false
 ) {
     val course get() = courses.first()
     val location get() = course.reminderLocation
@@ -54,7 +79,6 @@ internal data class CourseNotice(
     val groupTitle get() = if (overlap) "${courses.size} 堂课冲突" else "${courses.size} 堂课"
     private companion object {
         const val MAX_COLUMNS = 3
-        val building = Regex("""^教([一二三四五六七八九十0-9]+)楼(?=[A-Za-z0-9])""")
     }
     val visibleCourses get() = courses.take(MAX_COLUMNS)
     val groupDetails get() = visibleCourses.joinToString("\n") {
@@ -71,8 +95,7 @@ internal data class CourseNotice(
     // Do not name one room when several courses are in conflict. Keep the full
     // location in the expanded notification and use only unambiguous short forms here.
     val chipRoom: String? = if (!upcoming || !requestLive || overlap) null else
-        course.location.filterNot { it.isWhitespace() }
-            .replace(building, "教$1")
+        course.shortRoom
             .takeUnless { it in listOf("", "地点待确认", "教室待确认", "待确认", "待定", "暂无", "未知", "-", "—") }
 
     // A null label lets Android draw its own running chronometer. Use an absolute
@@ -95,8 +118,9 @@ internal data class CourseNotice(
     }
 
     // The icon and the camera cutout leave room for only a short status.
-    fun status(percent: Int): String = when {
+    fun status(percent: Int, compactHeader: Boolean = false): String = when {
         courses.size > MAX_COLUMNS -> groupTitle
+        upcoming && requestLive && compactHeader && courses.size == 1 -> "湖畔 · 即将上课"
         upcoming -> if (overlap) "即将上课·冲突" else "即将上课"
         overlap -> "课程冲突 · $percent%"
         else -> "正在上课 · $percent%"
@@ -104,9 +128,13 @@ internal data class CourseNotice(
     // Stable across edits to the room or title. A rescheduled lesson gets a new identity.
     val identities get() = courses.map { "${it.start}/${it.id}" }.toSet()
     val key get() = identities.joinToString("|")
-    // Clearing the ordinary alert must not dismiss the later countdown. Keep
-    // the session key stable so progress ticks never restart the room phase.
-    val dismissalKey get() = if (upcoming && requestLive) "countdown|$key" else key
+    // A dismissal lasts through the gap. Only a new display window gets a
+    // fresh dismissal key, keeping the lesson identity and progress intact.
+    val dismissalKey get() = when {
+        upcoming && requestLive -> "countdown|$key"
+        inSeparateClosingWindow -> "closing|$key"
+        else -> key
+    }
 
     // A continuous meeting includes its short breaks. Always derive progress from wall time.
     fun percent(now: Long): Int {
@@ -160,8 +188,6 @@ internal data class CourseReminderPlan(
                 if (canShow && now < imminentAt) next = minOf(next, imminentAt)
                 CourseNotice(it, upcoming = true, requestLive = canShow && now >= imminentAt, countdownMinutes = options.countdown)
             }
-            // Keep a single notification for the whole class. Only its status-bar
-            // promotion changes, so a manual dismissal still covers both windows.
             val live = current.takeIf { it.isNotEmpty() }?.let { rows ->
                 val notice = currentNotice(rows.sortedBy { it.end }, options, now)
                 notice.liveChangeAt?.let { next = minOf(next, it) }
@@ -184,7 +210,8 @@ internal data class CourseReminderPlan(
                 closingStart < firstEnd -> closingStart
                 else -> null
             }
-            return CourseNotice(rows, upcoming = false, requestLive = show, liveChangeAt = change)
+            return CourseNotice(rows, upcoming = false, requestLive = show, liveChangeAt = change,
+                inSeparateClosingWindow = openingEnd < closingStart && now >= closingStart)
         }
     }
 }
