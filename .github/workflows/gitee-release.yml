@@ -2,7 +2,8 @@ name: Mirror stable releases to Gitee
 
 on:
   release:
-    types: [published, released, edited]
+    # "released" covers direct stable releases and promotions from pre-release.
+    types: [released, edited]
   workflow_dispatch:
     inputs:
       verify_only:
@@ -24,7 +25,7 @@ jobs:
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -39,4 +40,4 @@ jobs:
           VERIFY_ONLY: ${{ inputs.verify_only }}
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: python3 .github/scripts/sync_gitee.py
+        run: python3 -u .github/scripts/sync_gitee.py

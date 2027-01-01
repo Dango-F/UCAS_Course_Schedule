@@ -16,10 +16,16 @@ GITEE = "https://gitee.com/yukidangofan/ucas-course-schedule"
 TARGET = GITEE.replace("gitee.com/", "gitee.com/api/v5/repos/") + "/releases"
 TAG = re.compile(r"v\d+\.\d+\.\d+", re.ASCII)
 LIMIT = 100 * 1024 * 1024
+BLOCK_SIZE = 64 * 1024
+UPLOAD_SECONDS = 20 * 60
 
 
 class SyncError(Exception):
     pass
+
+
+class TransientError(SyncError):
+    """The server may already have accepted a write. Reconcile before retrying."""
 
 
 class SafeRedirect(HTTPRedirectHandler):
@@ -29,6 +35,23 @@ class SafeRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def upload_blocks(body):
+    # A single sendall(whole_apk) can time out despite steady progress. Keep one
+    # multipart request, but apply the socket timeout to each bounded write.
+    view = memoryview(body)
+    start = last = time.monotonic()
+    for offset in range(0, len(body), BLOCK_SIZE):
+        block = view[offset:offset + BLOCK_SIZE]
+        yield block
+        sent = offset + len(block)
+        now = time.monotonic()
+        if now - last >= 30 or sent == len(body):
+            print(f"Sent {sent}/{len(body)} multipart bytes in {now - start:.0f}s", flush=True)
+            last = now
+        if sent < len(body) and now - start >= UPLOAD_SECONDS:
+            raise TransientError("Upload time budget exceeded")
+
+
 def request(url, *, method="GET", data=None, content_type=None, limit=2**20, optional=False):
     # Reads are public. Never put a credential in a URL, log or redirect.
     headers = {"User-Agent": "Lakeside-Release-Sync"}
@@ -36,13 +59,15 @@ def request(url, *, method="GET", data=None, content_type=None, limit=2**20, opt
         headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
     if content_type:
         headers["Content-Type"] = content_type
-    req = Request(url, data=data, method=method, headers=headers)
     attempts = 4 if method == "GET" else 1
     timeout = 75 if data or limit > 2**20 else 20
-    # A single APK upload from a hosted runner can exceed 75 seconds.
     if method == "POST" and data and len(data) > 2**20:
-        timeout = 420
+        headers["Content-Length"] = str(len(data))
+        data = upload_blocks(data)
+        timeout = 120
+    req = Request(url, data=data, method=method, headers=headers)
     for attempt in range(attempts):
+        delay = 3 * 2**attempt
         try:
             with build_opener(SafeRedirect).open(req, timeout=timeout) as response:
                 body = response.read(limit + 1)
@@ -50,18 +75,23 @@ def request(url, *, method="GET", data=None, content_type=None, limit=2**20, opt
                     raise SyncError(f"Oversized response from {url}")
                 return body
         except HTTPError as exc:
-            if optional and exc.code == 404:
-                return None
-            reason = f"HTTP {exc.code}"
-            if exc.code not in (408, 429, 500, 502, 503, 504):
-                break
+            with exc:
+                if optional and exc.code == 404:
+                    return None
+                reason = f"HTTP {exc.code}"
+                if exc.code == 429 or (exc.code == 403 and b"rate limit" in exc.read(512).lower()):
+                    reason += " (rate limited)"
+                    delay = 60
+                elif exc.code not in (408, 500, 502, 503, 504):
+                    raise SyncError(f"{method} {url} failed ({reason})") from None
         except URLError as exc:
             reason = type(exc.reason).__name__
         except (OSError, HTTPException) as exc:
             reason = type(exc).__name__
         if attempt + 1 < attempts:
-            time.sleep(3 * 2**attempt)
-    raise SyncError(f"{method} {url} failed ({reason}). Check permissions or rerun the workflow.")
+            print(f"{method} {url} failed ({reason}), retrying in {delay}s")
+            time.sleep(delay)
+    raise TransientError(f"{method} {url} failed ({reason})")
 
 
 def get_release(endpoint, tag="", optional=False):
@@ -143,6 +173,58 @@ def check_existing(release, tag, files):
     return names
 
 
+def read_back(tag, rid, expected, *, uncertain=False):
+    # Allow for delayed attachment visibility, particularly after a lost response.
+    for delay in ((5, 15, 40) if uncertain else (0, 5, 15, 40)):
+        if delay:
+            time.sleep(delay)
+        release = get_release(TARGET, tag, optional=True)
+        if release is None:
+            continue
+        if release["id"] != rid or release["tag_name"] != tag:
+            raise SyncError("Gitee release changed during upload")
+        if expected <= {a["name"] for a in release["assets"]}:
+            return release
+    if release is None:
+        raise SyncError("Cannot confirm Gitee release after upload")
+    return release
+
+
+def sync_files(token, target, tag, files):
+    rid = target["id"]
+    existing = check_existing(target, tag, files)
+    if existing == set(files):
+        print(f"{tag}: both attachments already verified. No upload needed.")
+        return target
+    for name, data in files.items():
+        if name in existing:
+            continue
+        for attempt in range(1, 4):
+            print(f"Uploading {name} ({len(data)} bytes, attempt {attempt}/3)", flush=True)
+            try:
+                upload(token, rid, name, data)
+                break
+            except TransientError as exc:
+                print(f"{exc}. Checking Gitee before retrying.", flush=True)
+                target = read_back(tag, rid, existing | {name}, uncertain=True)
+                observed = check_existing(target, tag, files)
+                if not existing <= observed:
+                    raise SyncError("Previously verified Gitee attachment disappeared")
+                existing = observed
+                if name in existing:
+                    print(f"Confirmed {name} on Gitee after an interrupted request.")
+                    break
+                if attempt == 3:
+                    raise
+        existing.add(name)
+
+    target = read_back(tag, rid, set(files))
+    if check_existing(target, tag, files) != set(files):
+        raise SyncError("Gitee uploads not yet available. Rerun to resume.")
+    print(f"{tag}: verified newly synced attachments by public download.")
+    return target
+
+
 def sync(tag, token, refresh=False, verify_only=False):
     if tag and not TAG.fullmatch(tag):
         print("Skipping non-stable tag")
@@ -175,16 +257,7 @@ def sync(tag, token, refresh=False, verify_only=False):
     rid = int(target["id"])
     if target["tag_name"] != tag or rid <= 0:
         raise SyncError("Gitee tag or ID mismatch")
-    existing = check_existing(target, tag, files)
-    for name, data in files.items():
-        if name not in existing:
-            print(f"Uploading {name}", flush=True)
-            upload(token, rid, name, data)
-
-    if existing != set(files):
-        target = get_release(TARGET, tag)
-        if target["id"] != rid or check_existing(target, tag, files) != set(files):
-            raise SyncError("Gitee uploads not yet available. Rerun to resume.")
+    target = sync_files(token, target, tag, files)
     if refresh or any(target.get(k) != v for k, v in fields.items()):
         # A manual run also verifies write access using the current official notes.
         current = get_release(SOURCE, tag)

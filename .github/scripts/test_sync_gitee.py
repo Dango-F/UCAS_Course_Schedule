@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import unittest
 from copy import deepcopy
@@ -9,13 +10,52 @@ import sync_gitee as sync
 
 class UploadTest(unittest.TestCase):
     @patch.object(sync, "build_opener")
-    def test_slow_apk_upload_is_not_repeated_on_timeout(self, opener):
+    def test_transport_does_not_blindly_repeat_post(self, opener):
         send = opener.return_value.open
         send.side_effect = sync.URLError(TimeoutError())
         with self.assertRaisesRegex(sync.SyncError, "TimeoutError"):
             sync.upload("secret-value", 8, "course.apk", bytes(2**20))
         send.assert_called_once()
         self.assertGreater(send.call_args.kwargs["timeout"], 75)
+
+    @patch.object(sync, "build_opener")
+    def test_large_multipart_has_fixed_length_and_bounded_writes(self, opener):
+        apk = bytes(range(256)) * 65000
+        request = opener.return_value.open
+        request.return_value.__enter__.return_value.read.return_value = b"{}"
+        sync.upload("secret-value", 8, "course.apk", apk)
+        req = request.call_args.args[0]
+        blocks = list(req.data)
+        self.assertGreater(len(blocks), 1)
+        self.assertLessEqual(max(map(len, blocks)), sync.BLOCK_SIZE)
+        body = b"".join(blocks)
+        self.assertEqual(int(req.get_header("Content-length")), len(body))
+        self.assertFalse(req.has_header("Transfer-encoding"))
+        boundary = req.get_header("Content-type").split("boundary=")[1].encode()
+        self.assertEqual(body.count(b"--" + boundary), 3)
+        self.assertEqual(body.split(b'filename="course.apk"')[1].split(b"\r\n\r\n", 1)[1],
+                         apk + b"\r\n--" + boundary + b"--\r\n")
+
+    @patch.object(sync.time, "monotonic", side_effect=[0, 100, 220, 350, 460, 570, 1250])
+    def test_progress_past_old_deadline_and_bounded_total_time(self, clock):
+        blocks = sync.upload_blocks(bytes(sync.BLOCK_SIZE * 8))
+        for _ in range(6):
+            self.assertEqual(len(next(blocks)), sync.BLOCK_SIZE)
+        with self.assertRaises(sync.TransientError):
+            next(blocks)
+
+    @patch.object(sync.time, "sleep")
+    @patch.object(sync, "build_opener")
+    def test_rate_limited_get_retries_but_access_denied_does_not(self, opener, sleep):
+        send = opener.return_value.open
+        url = sync.TARGET + "/latest"
+        send.side_effect = [sync.HTTPError(url, 403, "Forbidden", {}, io.BytesIO(msg))
+                            for msg in (b"403 Forbidden (Rate Limit Exceeded)", b"Forbidden")]
+        with self.assertRaisesRegex(sync.SyncError, "HTTP 403") as error:
+            sync.request(url)
+        self.assertNotIsInstance(error.exception, sync.TransientError)
+        self.assertEqual(send.call_count, 2)
+        sleep.assert_called_once_with(60)
 
 
 class MirrorTest(unittest.TestCase):
@@ -31,6 +71,7 @@ class MirrorTest(unittest.TestCase):
                            assets=[dict(name=n, state="uploaded", size=len(v)) for n, v in self.files.items()])
         self.target = None
         self.missing_tag_response = None
+        self.stale_lookups = []
         self.remote = {}
         self.calls = []
         mock = patch.object(sync, "request", side_effect=self.api)
@@ -42,6 +83,8 @@ class MirrorTest(unittest.TestCase):
             if url.startswith(sync.SOURCE + "/"):
                 return json.dumps(self.source).encode()
             if url.startswith(sync.TARGET + "/tags/"):
+                if self.stale_lookups:
+                    return json.dumps(self.stale_lookups.pop(0)).encode()
                 return json.dumps(self.target).encode() if self.target else self.missing_tag_response
             name = url.split("/")[-1]
             return (self.files if url.startswith(sync.GITHUB + "/") else self.remote)[name]
@@ -122,6 +165,63 @@ class MirrorTest(unittest.TestCase):
         self.remote.pop("update.json")
         self.run_sync()
         self.assertEqual(self.calls, ["update.json", "PATCH"])
+
+    @patch.object(sync.time, "sleep")
+    def test_retry_only_missing_file_after_transport_failure(self, sleep):
+        real_upload = sync.upload
+        attempts = []
+
+        def interrupted(token, rid, name, data):
+            attempts.append(name)
+            if len(attempts) in (1, 3):
+                raise sync.TransientError("timeout")
+            real_upload(token, rid, name, data)
+
+        with patch.object(sync, "upload", side_effect=interrupted):
+            self.run_sync()
+        self.assertEqual(attempts, [self.apk, self.apk, "update.json", "update.json"])
+        self.assertEqual(self.calls, ["POST", self.apk, "update.json", "PATCH"])
+        self.assertEqual(sleep.call_count, 6)
+
+    @patch.object(sync.time, "sleep")
+    def test_lost_response_and_delayed_visibility_do_not_duplicate_upload(self, sleep):
+        real_upload = sync.upload
+
+        def lost_response(token, rid, name, data):
+            stale = deepcopy(self.target)
+            real_upload(token, rid, name, data)
+            if name == self.apk:
+                self.stale_lookups.append(stale)
+                raise sync.TransientError("lost response")
+
+        with patch.object(sync, "upload", side_effect=lost_response):
+            self.run_sync()
+        self.assertEqual(self.calls, ["POST", self.apk, "update.json", "PATCH"])
+        self.assertEqual(sleep.call_count, 2)
+
+    @patch.object(sync.time, "sleep")
+    def test_failed_upload_stays_prerelease(self, sleep):
+        with patch.object(sync, "upload", side_effect=sync.TransientError("timeout")) as upload:
+            with self.assertRaises(sync.TransientError):
+                self.run_sync()
+        self.assertTrue(self.target["prerelease"])
+        self.assertEqual(upload.call_count, 3)
+        self.assertEqual(self.calls, ["POST"])
+
+    @patch.object(sync.time, "sleep")
+    def test_conflicting_upload_after_timeout_stops_without_replacement(self, sleep):
+        real_upload = sync.upload
+
+        def corrupt_response(token, rid, name, data):
+            real_upload(token, rid, name, data)
+            self.remote[name] = b"changed"
+            raise sync.TransientError("timeout")
+
+        with patch.object(sync, "upload", side_effect=corrupt_response):
+            with self.assertRaisesRegex(sync.SyncError, "Conflicting"):
+                self.run_sync()
+        self.assertEqual(self.calls, ["POST", self.apk])
+        self.assertTrue(self.target["prerelease"])
 
     def test_conflicting_attachment(self):
         self.run_sync()

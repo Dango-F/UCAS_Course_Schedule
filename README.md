@@ -99,7 +99,9 @@ npm run dev:h5
 
 [GitHub Actions](https://github.com/Dango-F/UCAS_Course_Schedule/actions/workflows/gitee-release.yml) 在正式版发布、预发布转正式或修改正式版说明时，将标题、说明、正式 APK 和更新清单同步到 [Gitee](https://gitee.com/yukidangofan/ucas-course-schedule/releases)。草稿和 Pre-release 会跳过。仓库维护者需要在 GitHub Actions 的仓库密钥中配置具备镜像仓库写入权限的 `UCAS_COURSE_SCHEDULE_GITEE_RELEASE_TOKEN`。
 
-同步失败后可在 Actions 中重跑。脚本会保留校验一致的文件，补传缺失文件，同名文件内容有差异时停止。也可在 `main` 分支选择 Run workflow 同步最新正式版，勾选 `verify_only` 只核对公开内容。若将来改用 GitHub Actions 自带的 `GITHUB_TOKEN` 发布，需由发布流程显式触发同步。
+只需在 GitHub 发布。首次同步会先在 Gitee 创建预发布，等正式 APK 和更新清单都能下载、内容校验一致后再转为正式版。上传中断时，脚本会先检查 Gitee 已收到的附件，仅补传缺失文件，每个附件最多尝试 3 次。同名文件内容不一致时会停止，保留原文件。
+
+如仍失败，可在 Actions 中重跑原任务，或在 `main` 分支选择 Run workflow 同步最新正式版。勾选 `verify_only` 只核对公开内容。若将来改用 GitHub Actions 自带的 `GITHUB_TOKEN` 发布，需由发布流程显式触发同步。
 
 `npm run build:app` 生成 App 资源。正式 APK 由 HBuilderX 生成，并应检查 ViewPager2、原生玻璃、小组件 Provider、签名和版本信息。历史正式包验证方法见 [Android 正式包说明](docs/android-widget-release.md)。
 
