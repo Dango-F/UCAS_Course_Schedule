@@ -62,7 +62,7 @@ export const useScheduleStore = defineStore('schedule', () => {
   const tiles = computed(() => tilesForWeek(schedule.value, week.value))
   const saveStatus = computed(() => {
     if (storageIssue.value) return { tone: 'alert' as const, label: '保存异常', description: '课表最近一次本地保存失败，请打开设置后重新导入或保存。' }
-    if (isDemo.value) return { tone: 'alert' as const, label: '未保存', description: '当前为示例课表，尚未保存真实教务课表。' }
+    if (isDemo.value) return { tone: 'alert' as const, label: '未保存', description: '当前为课表预览，尚未导入个人课表。' }
     if (!schedule.value.semester.confirmed) return { tone: 'alert' as const, label: '待确认', description: '学期信息尚未确认，请打开设置核对学期起始日。' }
     if (Boolean(schedule.value.courses.length) !== Boolean(schedule.value.meetings.length)) return { tone: 'alert' as const, label: '数据异常', description: '课表缺少课程或上课安排，请重新从教务导入。' }
     if (!schedule.value.importedAt || Number.isNaN(Date.parse(schedule.value.importedAt))) return { tone: 'alert' as const, label: '数据异常', description: '课表导入时间无效，请重新从教务导入。' }

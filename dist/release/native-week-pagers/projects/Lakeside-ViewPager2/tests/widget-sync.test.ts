@@ -95,12 +95,12 @@ describe('小组件同步生命周期', () => {
     await syncSavedWidgetSchedule(makeDemo('normal'))
     expect(widgetSyncStatus.value.state).toBe('synced')
   })
-  it('缓存内容一致时只重新安排上下课刷新，强制同步仍会重写', async () => {
+  it('连续两次回到前台都触发原生刷新，快照相同时不重复写入', async () => {
     const schedule = makeDemo('normal')
     port.getWidgetState = () => ({ ...unsupportedWidgetState(), supported: true, revision: buildWidgetSnapshot(schedule).revision })
-    await syncSavedWidgetSchedule(schedule)
+    await Promise.all([syncSavedWidgetSchedule(schedule), syncSavedWidgetSchedule(schedule)])
     expect(port.syncSnapshot).not.toHaveBeenCalled()
-    expect(port.scheduleCourseRefresh).toHaveBeenCalledOnce()
+    expect(port.scheduleCourseRefresh).toHaveBeenCalledTimes(2)
     await syncSavedWidgetSchedule(schedule, true)
     expect(port.syncSnapshot).toHaveBeenCalledOnce()
   })

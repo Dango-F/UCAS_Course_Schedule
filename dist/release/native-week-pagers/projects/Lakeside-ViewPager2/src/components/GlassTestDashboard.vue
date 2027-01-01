@@ -1,8 +1,8 @@
 <template>
   <view class="glass-test-page">
     <view class="lab-header">
-      <view class="lab-heading"><text class="lab-title">玻璃测试</text><text class="lab-hint">上下滑动，让背景经过导航栏</text></view>
-      <view class="lab-shortcuts" role="group" aria-label="选择测试背景">
+      <view class="lab-heading"><text class="lab-title">玻璃效果预览</text><text class="lab-hint">上下滑动，让背景经过导航栏</text></view>
+      <view class="lab-shortcuts" role="group" aria-label="选择背景">
         <button v-for="section in shortcuts" :key="section.id" :data-lab-jump="section.id" @click="jumpTo(section.id)">{{ section.label }}</button>
       </view>
     </view>
@@ -48,7 +48,7 @@
         <text class="type-digits">08:30　09:45　12:10</text>
         <view class="dense-type"><text v-for="line in 5" :key="line">湖畔课表　矩阵分析　学术英语　机器学习</text></view>
       </view>
-      <view class="lab-end"><text>回到顶部，再看一遍</text><button @click="jumpTo('glass-lab-light')" aria-label="回到测试页顶部">↑</button></view>
+      <view class="lab-end"><text>回到顶部，再看一遍</text><button @click="jumpTo('glass-lab-light')" aria-label="回到顶部">↑</button></view>
     </scroll-view>
   </view>
 </template>

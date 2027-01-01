@@ -25,7 +25,7 @@ export function widgetToastText(notice: WidgetNoticePayload): string {
 export function widgetAvailabilityMessage(state: WidgetState): string {
   if (!state.supported && ['io.dcloud.HBuilder', 'io.dcloud.uniappx'].includes(state.packageName || '')
       && ['native_missing', 'providers_missing'].includes(state.availability || '')) {
-    return '当前正在使用 HBuilder 标准调试基座，小组件原生配置不会生效。请制作包含 lakeside-widget 的自定义调试基座，然后在运行到手机时选择“自定义基座 → 本地基座”。仅同步程序文件无法注册桌面小组件。'
+    return '当前的 HBuilder 标准基座不支持桌面小组件。请使用包含小组件的自定义基座，运行时选择「自定义基座 → 本地基座」。'
   }
   switch (state.availability) {
     case 'native_missing': return '当前安装包未包含本版本所需的桌面小组件。请安装完整新版 APK；仅更新页面无法添加。'

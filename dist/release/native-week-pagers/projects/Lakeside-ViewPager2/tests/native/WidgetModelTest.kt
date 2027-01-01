@@ -44,10 +44,98 @@ fun main(args: Array<String>) {
         val prep = reminder("08:20")
         check(prep.upcoming?.until == tracked.start && prep.current == null && prep.nextAt == tracked.start)
         check(reminder("08:30").upcoming == null && reminder("08:30").current?.until == tracked.end)
-        check(reminder("09:15").nextAt == tracked.end)
+        check(reminder("09:15").nextAt == at("2026-10-12", "11:00"))
         check(reminder("11:10") == CourseReminderPlan(nextAt = at("2026-10-12", "18:20")))
         check(reminder("18:30").current?.course == evening)
         check(reminder("21:00") == CourseReminderPlan())
+    }
+    test("The chip shows twice without replacing the course or resetting its progress") {
+        check(both.lockDetails && both.liveStartMinutes == 10 && both.liveEndMinutes == 10)
+        val options = both.copy(liveEndMinutes = 5)
+        val openingEnd = tracked.start + 10 * 60000L
+        val closingStart = tracked.end - 5 * 60000L
+        fun checkPhase(whenMs: Long, visible: Boolean, next: Long) {
+            val plan = CourseReminderPlan.at(reminderDay, options, whenMs)
+            val item = plan.current!!
+            check(item.requestLive == visible && plan.nextAt == next)
+            check(item.until == tracked.end && item.liveChangeAt == next.takeIf { it < tracked.end })
+            check((item.chipText(whenMs) != null) == visible)
+            check(item.dismissalKey == CourseNotice(listOf(tracked), false).dismissalKey)
+        }
+        checkPhase(tracked.start, true, openingEnd)
+        checkPhase(openingEnd - 1, true, openingEnd)
+        checkPhase(openingEnd, false, closingStart)
+        checkPhase(closingStart - 1, false, closingStart)
+        checkPhase(closingStart, true, tracked.end)
+        checkPhase(tracked.end - 1, true, tracked.end)
+        check(reminder("11:06", options).current!!.percent(at("2026-10-12", "11:06")) == 97)
+        check(reminder("11:10", options).current == null)
+    }
+    test("Short and touching windows keep the chip continuous; optional windows do not arm unused alarms") {
+        for (duration in listOf(5, 19, 20)) {
+            val short = tracked.copy(end = tracked.start + duration * 60000L)
+            val data = reminderDay.copy(courses = listOf(short))
+            val plan = CourseReminderPlan.at(data, both, tracked.start)
+            check(plan.current!!.requestLive && plan.nextAt == short.end)
+        }
+        val onlyEnd = both.copy(liveStartMinutes = 0, liveEndMinutes = 5)
+        val onlyStart = both.copy(liveEndMinutes = 0)
+        check(reminder("08:30", onlyEnd).current?.requestLive == false)
+        check(reminder("08:30", onlyEnd).nextAt == tracked.end - 5 * 60000L)
+        check(reminder("11:05", onlyEnd).current?.requestLive == true)
+        check(reminder("08:30", onlyStart).current?.requestLive == true)
+        check(reminder("11:06", onlyStart).current?.requestLive == false)
+        check(reminder("08:40", onlyStart).nextAt == tracked.end)
+        val shade = reminder("08:30", onlyStart.copy(liveStartMinutes = 0))
+        check(shade.current?.requestLive == false && shade.nextAt == tracked.end)
+        val full = reminder("09:30", both.copy(liveStartMinutes = LIVE_FULL_CLASS))
+        check(full.current?.requestLive == true && full.nextAt == tracked.end)
+        check(runCatching { both.copy(liveStartMinutes = -2) }.isFailure)
+        check(runCatching { both.copy(liveEndMinutes = -1) }.isFailure)
+        check(runCatching { both.copy(liveEndMinutes = 61) }.isFailure)
+    }
+    test("Independent alert and countdown windows down to one minute") {
+        val early = both.copy(minutes = 30, countdownMinutes = 20)
+        check(reminder("07:59", early).nextAt == tracked.start - 30 * 60_000L)
+        val first = reminder("08:00", early)
+        check(!first.upcoming!!.requestLive && first.nextAt == tracked.start - 20 * 60_000L)
+        val countdown = reminder("08:10", early).upcoming!!
+        check(countdown.requestLive && countdown.countdownStart == tracked.start - 20 * 60_000L)
+        check(countdown.key == first.upcoming.key && countdown.dismissalKey != first.upcoming.dismissalKey)
+        check(reminder("08:21", early).upcoming!!.dismissalKey == countdown.dismissalKey)
+        check(reminder("08:15", early.copy(countdownMinutes = 15)).upcoming!!.requestLive)
+        for (n in 1..60) {
+            val settings = early.copy(minutes = n, countdownMinutes = 60)
+            val alert = tracked.start - n * 60_000L
+            check(CourseReminderPlan.at(reminderDay, settings, alert - 1).nextAt == alert)
+            val prep = CourseReminderPlan.at(reminderDay, settings, alert).upcoming!!
+            check(prep.requestLive && prep.countdownStart == alert)
+            if (n == 1) check(prep.chipText(alert) == null)
+        }
+        val noChip = early.copy(countdownMinutes = 0)
+        check(reminder("08:01", noChip).nextAt == tracked.start)
+        check(!reminder("08:29", noChip).upcoming!!.requestLive)
+        check(reminder("08:30", noChip).current != null)
+        check(runCatching { early.copy(minutes = 0) }.isFailure)
+        check(runCatching { early.copy(countdownMinutes = -1) }.isFailure)
+    }
+    test("Consecutive lessons keep the first tracker until the break and hand over without a duplicate alert") {
+        val next = evening.copy(start = tracked.end + 5 * 60_000L, end = tracked.end + 50 * 60_000L)
+        val day = reminderDay.copy(courses = listOf(tracked, next))
+        val options = both.copy(minutes = 30, countdownMinutes = 20)
+        val during = reminder("10:45", options, day)
+        check(during.current?.course == tracked && during.upcoming?.course == next)
+        check(!during.upcoming!!.requestLive && during.nextAt == tracked.end - 10 * 60000L)
+        check(during.current!!.requestLive.not())
+        val closing = reminder("11:00", options, day)
+        check(closing.current!!.requestLive && !closing.upcoming!!.requestLive && closing.nextAt == tracked.end)
+        val rest = reminder("11:10", options, day)
+        check(rest.current == null && rest.upcoming!!.requestLive && rest.upcoming.key == during.upcoming.key)
+        check(rest.nextAt == next.start && reminder("11:15", options, day).current?.course == next)
+        val backToBack = day.copy(courses = listOf(tracked, next.copy(start = tracked.end)))
+        check(reminder("11:09", options, backToBack).upcoming?.requestLive == false)
+        val handover = reminder("11:10", options, backToBack)
+        check(handover.upcoming == null && handover.current?.course?.id == next.id)
     }
     test("Pre-class and live reminders show the selected meeting's room or the pending location") {
         val morning = tracked.copy(location = "  教二楼104  ")
@@ -127,12 +215,15 @@ fun main(args: Array<String>) {
         check(reminder("09:00", data = day).current!!.secondaryText == "周晓飞等")
         check(reminder("18:30", data = day).current!!.secondaryText == "胡玥")
     }
-    test("Missing teachers fall back to real sections or the custom duration") {
-        val meeting = tracked.copy(teacher = "教师待确认", startSection = 1, endSection = 3)
-        fun detail(row: WidgetCourse) = CourseNotice(listOf(row), upcoming = false).secondaryText
-        check(detail(meeting) == "第 1–3 节")
-        check(detail(meeting.copy(teacher = "", endSection = 1)) == "第 1 节")
-        check(detail(meeting.copy(teacher = " ", startSection = 0, endSection = 0)) == "共 160 分钟")
+    test("Plain notification includes the teacher and never substitutes sections or duration") {
+        val meeting = tracked.copy(teacher = "教师待确认", startSection = 12, endSection = 13, location = "教二楼104")
+        for (before in listOf(true, false)) {
+            val missing = CourseNotice(listOf(meeting), upcoming = before)
+            check(missing.secondaryText.isEmpty() && !missing.details.contains("节"))
+            val actual = missing.copy(courses = listOf(meeting.copy(teacher = "周晓飞、张老师")))
+            check(actual.details == "教二楼104 · 周晓飞等 · ${meeting.reminderTime}")
+            check(missing.copy(courses = listOf(meeting.copy(teacher = "", startSection = 0, endSection = 0))).secondaryText.isEmpty())
+        }
     }
     test("Every class starts at zero and reaches the middle at its own halftime") {
         val otherDay = tracked.copy(id = "other day", date = "2026-10-11",
@@ -191,16 +282,16 @@ fun main(args: Array<String>) {
         for (n in listOf(5, 10, 15, 30)) check(reminder("06:00", both.copy(minutes = n)).nextAt == tracked.start - n * 60000L)
     }
     test("Grouped notices use a neutral heading and keep every course on its own line") {
-        val a = tracked.copy(name = "数值分析", location = " 教二楼104 ", startTime = "08:30", endTime = "11:10")
-        val b = a.copy(id = "other", name = "机器学习", location = "教一楼201")
+        val a = tracked.copy(name = "数值分析", location = " 教二楼104 ", startTime = "08:30", endTime = "11:10", teacher = "周晓飞")
+        val b = a.copy(id = "other", name = "机器学习", location = "教一楼201", teacher = "张老师")
         val group = listOf(a, b)
         for (before in listOf(true, false)) {
             val notice = CourseNotice(group, upcoming = before)
             check(notice.groupTitle == "2 堂课冲突")
             check(notice.status(76) == if (before) "即将上课·冲突" else "课程冲突 · 76%")
-            check(notice.groupDetails.lines() == listOf("数值分析  教二楼104  08:30–11:10", "机器学习  教一楼201  08:30–11:10"))
+            check(notice.groupDetails.lines() == listOf("数值分析  教二楼104 · 周晓飞  08:30–11:10", "机器学习  教一楼201 · 张老师  08:30–11:10"))
             check(CourseNotice(group.reversed(), before).groupTitle == notice.groupTitle)
-            val third = a.copy(id = "third", name = "算法", location = "")
+            val third = a.copy(id = "third", name = "算法", location = "", teacher = "")
             val four = CourseNotice(group + third + a.copy(id = "fourth"), before)
             check(four.groupTitle == "4 堂课冲突")
             check(four.status(76) == four.groupTitle)
@@ -235,7 +326,9 @@ fun main(args: Array<String>) {
         val overlap = reminderDay.copy(courses = listOf(tracked, shorter))
         check(reminder("08:21", data = overlap).upcoming?.courses?.size == 2)
         val first = reminder("09:00", data = overlap)
-        check(first.current?.courses?.size == 2 && first.nextAt == shorter.end)
+        check(first.current?.courses?.size == 2 && first.nextAt == shorter.end - 10 * 60000L)
+        check(!first.current!!.requestLive && reminder("09:05", data = overlap).current!!.requestLive)
+        check(reminder("09:15", data = overlap).current?.requestLive == false)
         check(first.current!!.percent(at("2026-10-12", "09:00")) == 66)
         check(reminder("09:15", data = overlap).current!!.percent(shorter.end) == 28)
         check(reminder("09:15", data = overlap).current?.courses == listOf(tracked))

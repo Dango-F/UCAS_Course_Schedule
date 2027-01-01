@@ -36,7 +36,7 @@
           <text class="clarity-value number">{{ appearance.navHopPeak }} px</text>
         </view>
       </view>
-      <text class="hop-height-help">{{ appearance.glassEnabled ? '松手后，上方导航将从左到右、再从右到左演示' : '调整导航滑块切换时的抬升高度' }}</text>
+      <text class="hop-height-help">{{ appearance.glassEnabled ? '松手后，上方导航滑块将往返滑动一次' : '调整导航滑块切换时的抬升高度' }}</text>
       <slider class="hop-height-slider" :value="appearance.navHopPeak" :min="MIN_HOP_PEAK" :max="MAX_HOP_PEAK" :step="1"
         active-color="#527da8" background-color="#e7edf4" block-color="#ffffff" :block-size="22"
         role="slider" tabindex="0" aria-label="跃动峰值抬升"

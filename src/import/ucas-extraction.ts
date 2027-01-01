@@ -1,4 +1,4 @@
-export type UcasExtractionAction = 'personal' | 'detail' | 'course-meta' | 'auto'
+export type UcasExtractionAction = 'personal' | 'detail' | 'course-meta' | 'outline' | 'auto'
 
 export interface UcasExtractionConfig {
   storageKey: string
@@ -6,7 +6,112 @@ export interface UcasExtractionConfig {
   action?: UcasExtractionAction
   detailOrigin?: string
   fallbackName?: string
+  term?: string
+  code?: string
 }
+
+/** The first visit to jwxk may need the menu's own click handler for SSO.
+ * Keep the handoff in the logged-in document, including links opening a new tab. */
+export function createUcasSelectedEntryScript(): string {
+  return String.raw`;(function () {
+    if (!/^https:\/\/(?:xkgodj\.ucas\.ac\.cn|xkgo\.ucas\.ac\.cn:3000)$/.test(location.origin)) return;
+    var key = '__lakesideCancelSelectedEntry';
+    if (typeof window[key] === 'function') return;
+    var timer, originalOpen = window.open, initial = location.pathname, attempts = 0, expanded = false;
+    var list = 'https://jwxk.ucas.ac.cn/courseManage/selectedCourse';
+    function stop() {
+      clearTimeout(timer);
+      if (window.removeEventListener) window.removeEventListener('pagehide', stop);
+      if (window.open === openHere) window.open = originalOpen;
+      if (window[key] === stop) delete window[key];
+    }
+    window[key] = stop;
+    if (window.addEventListener) window.addEventListener('pagehide', stop);
+    function target(raw) {
+      if (!raw) return '';
+      try {
+        var link = new URL(raw, document.baseURI || location.href);
+        if (link.username || link.password) return '';
+        // The sidebar can advertise the legacy HTTP form of the SEP handoff.
+        // Keep its site route in this WebView and always use the HTTPS portal.
+        if (link.hostname === 'sep.ucas.ac.cn' && /^https?:$/.test(link.protocol)) {
+          var route = link.pathname.match(/\/portal\/site\/.+$/i);
+          return route ? 'https://sep.ucas.ac.cn' + route[0] + link.search + link.hash : '';
+        }
+        if (link.origin !== location.origin && link.origin !== 'https://jwxk.ucas.ac.cn') return '';
+        if (/^\/courseManage\/selectedCourse(?:;[^/?#]*)?\/?$/i.test(link.pathname)) return link.href;
+        if (link.origin === 'https://jwxk.ucas.ac.cn' && /^\/(?:login|main|redirect)\/?$/i.test(link.pathname)) return link.href;
+        // Local SSO redirects can carry the destination as a parameter.
+        if (/[?&][^=&]+=(?:https:\/\/jwxk\.ucas\.ac\.cn)?\/courseManage\/selectedCourse\/?(?:[&#?]|$)/i.test(decodeURIComponent(link.search))) return link.href;
+      } catch (_) {}
+      return '';
+    }
+    function openHere(raw) {
+      var next = target(raw);
+      if (!next) return originalOpen.apply(window, arguments);
+      stop();
+      location.assign(next);
+      return null;
+    }
+    function follow(node, direct, dataOnly) {
+      if (!node.click) { stop(); location.assign(direct || list); return; }
+      var prior = node.getAttribute('target');
+      try {
+        if (node.setAttribute) node.setAttribute('target', '_self');
+        if (typeof originalOpen === 'function') window.open = openHere;
+        // Don't interrupt a slow SSO request by starting a second navigation.
+        if (dataOnly) timer = setTimeout(function () {
+          stop();
+          if (location.pathname === initial) location.assign(direct);
+        }, 4000);
+        node.click();
+      } catch (_) {
+        stop();
+        location.assign(direct || list);
+      } finally {
+        if (prior != null && node.setAttribute) node.setAttribute('target', prior);
+        else if (node.removeAttribute) node.removeAttribute('target');
+      }
+    }
+    function findMenu() {
+      if (location.pathname !== initial) { stop(); return; }
+      if (document.readyState === 'loading' && attempts++ < 8) { timer = setTimeout(findMenu, 200); return; }
+      var nodes = document.querySelectorAll('a, button, [role="menuitem"], [onclick], [data-url], [data-href], [data-link]');
+      var parent = null, alternative = null;
+      for (var i = 0; i < nodes.length; i++) {
+        var node = nodes[i], label = String(node.textContent || '').replace(/\s+/g, '');
+        if (!/^(已选课程|已选择的课程|选修课程)$/.test(label) || node.disabled || (node.form && node.type === 'submit')) continue;
+        var href = String(node.getAttribute('href') || '').trim();
+        var data = String(node.getAttribute('data-url') || node.getAttribute('data-href') || node.getAttribute('data-link') || '').trim();
+        var placeholder = !href || href.charAt(0) === '#' || /^javascript:\s*(?:void\s*\(\s*0\s*\))?\s*;?$/i.test(href);
+        if (label === '选修课程') {
+          if (placeholder && !data && node.click && node.getAttribute('aria-expanded') !== 'true') parent = node;
+          continue;
+        }
+        var popup = href.match(/^javascript:\s*(?:window\.)?open\(\s*['"]([^'"]+)['"](?:\s*,\s*['"][^'"]*['"])*\s*\)\s*;?$/i);
+        var link = target(popup ? popup[1] : href), extra = target(data);
+        // A plain SEP anchor is already the authenticated entry. Never click
+        // the original insecure href or skip directly to the list server.
+        if (label === '已选课程' && /^https:\/\/sep\.ucas\.ac\.cn\/portal\/site\//i.test(link)) {
+          stop();
+          location.assign(link);
+          return;
+        }
+        if ((!placeholder && !link) || (data && !extra)) continue;
+        if (label === '已选课程') { follow(node, extra || link, placeholder && extra); return; }
+        if (extra || link) alternative = { node: node, direct: extra || link, dataOnly: placeholder && extra };
+      }
+      if (alternative) { follow(alternative.node, alternative.direct, alternative.dataOnly); return; }
+      if (parent && !expanded) { expanded = true; try { parent.click(); } catch (_) {} }
+      if (attempts++ < 8) { timer = setTimeout(findMenu, 200); return; }
+      stop();
+      location.assign(list);
+    }
+    findMenu();
+  })();`
+}
+
+export const cancelUcasSelectedEntryScript = ';if(typeof window.__lakesideCancelSelectedEntry==="function")window.__lakesideCancelSelectedEntry();'
 
 /**
  * Read one authenticated document and return a small, versioned packet through
@@ -20,9 +125,10 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
   var KEY = ${JSON.stringify(config.storageKey)};
   var KIND = ${JSON.stringify(config.kind)};
   var ACTION = ${JSON.stringify(action)};
+  var TERM = ${JSON.stringify(config.term || '')};
+  var EXPECTED_CODE = ${JSON.stringify(config.code || '')};
   var DETAIL_ORIGIN = ${JSON.stringify(detailOrigin)};
   var COURSE_ORIGIN = 'https://xkgo.ucas.ac.cn:3000';
-  var PERSONAL_ROUTE = '/course/personSchedule';
   var SELECTED_ROUTE = '/courseManage/selectedCourse';
   var FALLBACK_NAME = ${JSON.stringify(config.fallbackName || '')};
   var STATUS_ID = '__lakeside-ucas-import-status__';
@@ -48,7 +154,29 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
   }
   function bridgeReady() { return Boolean(window.plus && window.plus.storage && typeof window.plus.storage.setItem === 'function'); }
   function hostName() { try { return String(location.hostname || new URL(location.href).hostname || '').toLowerCase(); } catch (_) { return ''; } }
-  function isCourseHost() { var host = hostName(); return host === 'xkgo.ucas.ac.cn' || host === 'xkgodj.ucas.ac.cn'; }
+  function isCourseHost() { return location.origin === COURSE_ORIGIN || location.origin === 'https://xkgodj.ucas.ac.cn'; }
+  function isSelectedPage() {
+    return (isCourseHost() || location.origin === 'https://jwxk.ucas.ac.cn') &&
+      /^\/courseManage\/selectedCourse(?:;[^/?#]*)?\/?$/i.test(location.pathname);
+  }
+  function termKey(raw) {
+    var text = String(raw || '').replace(/\s+/g, '');
+    var years = text.match(/(20\d{2})(?:[-–—－~～至]+(20\d{2}))?(?:学年|年)?/);
+    if (!years) return '';
+    var season = text.match(/[春秋夏]/);
+    var part = season ? season[0] : /第[一1]学期/.test(text) ? '秋' : /第[二2]学期/.test(text) ? '春' : '';
+    return part ? (part !== '秋' && years[2] || years[1]) + part : '';
+  }
+  function pageTerm(doc, personal) {
+    var text = String(doc.body && (doc.body.innerText || doc.body.textContent) || '');
+    var lines = text.split(/[\n\r]+/);
+    for (var i = 0; i < lines.length; i++) {
+      if (personal ? !/个人课表/.test(lines[i]) : !/学期/.test(lines[i])) continue;
+      var term = termKey(lines[i].split(/提示[：:]/)[0]);
+      if (term) return term;
+    }
+    return '';
+  }
   function showStatus(message, failed) {
     try {
       var node = document.getElementById(STATUS_ID);
@@ -72,7 +200,7 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
       window.plus.storage.setItem(KEY, JSON.stringify(packet));
       return true;
     } catch (_) { return false; }
-    finally { if (status === 'complete' || status === 'detail-links' || status === 'course-meta' || status === 'error') window[RUN_KEY] = false; }
+    finally { if (status !== 'progress') window[RUN_KEY] = false; }
   }
   function waitForBridge(run) {
     var started = false, attempts = 0;
@@ -273,11 +401,14 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
   }
   function parseDetail(doc) {
     var name = field(doc, ['课程名称', '课程名']);
-    if (!name) { var title = doc.querySelector('.course-name, .courseName, .mc-title, h1, h2, h3'); name = clean(title && (title.innerText || title.textContent), FALLBACK_NAME || '当前课程', 100); }
+    if (!name && FALLBACK_NAME && FALLBACK_NAME !== '当前课程') name = FALLBACK_NAME;
+    if (!name) { var title = doc.querySelector('.course-name, .courseName, .mc-title, h1, h2, h3'); name = clean(title && (title.innerText || title.textContent), '当前课程', 100); }
     var code = field(doc, ['课程编码', '课程代码', '课程号']), meetings = [], groups = detailMeetingGroups(doc);
     for (var i = 0; i < groups.length; i++) { var time = timeValue(groups[i].time), list = weeks(groups[i].weeks); if (time && list.length) addMeeting(meetings, { day: time.day, sections: time.sections, weeks: list, location: place(groups[i].location) }); }
     if (!meetings.length) { var rows = doc.querySelectorAll('tr'); for (var r = 0; r < rows.length; r++) addMeeting(meetings, meetingFromValues(cells(rows[r]))); }
-    var parsed = { name: name, teacher: '教师待确认', meetings: meetings };
+    var parsed = { name: name, teacher: field(doc, ['主讲教师', '授课教师', '任课教师']) || '教师待确认', meetings: meetings };
+    var exam = field(doc, ['考试方式', '考核方式']);
+    if (exam) parsed.exam = exam;
     if (code) parsed.code = code;
     var credits = detailCredits(doc);
     if (credits !== undefined) parsed.credits = credits;
@@ -331,14 +462,15 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
   }
   function metaDegree(value) { var text = clean(value, '', 40).replace(/\s+/g, ''); if (/^是/.test(text)) return true; if (/^否/.test(text)) return false; return undefined; }
   function metaHeader(values) {
-    var header = { name: -1, code: -1, teacher: -1, degree: -1, exam: -1, credits: -1, creditKey: '', count: values.length };
+    var header = { name: -1, code: -1, teacher: -1, degree: -1, exam: -1, credits: -1, term: -1, creditKey: '', count: values.length };
     for (var i = 0; i < values.length; i++) {
       var key = normalized(values[i]);
       if (header.name < 0 && /课程名称|课程名/.test(key)) header.name = i;
       if (header.code < 0 && /课程编码|课程代码|课程号/.test(key)) header.code = i;
       if (header.teacher < 0 && /主讲教师|授课教师|任课教师|首席教授/.test(key)) header.teacher = i;
       if (header.degree < 0 && /学位课|是否学位/.test(key)) header.degree = i;
-      if (header.exam < 0 && /考试方式/.test(key)) header.exam = i;
+      if (header.exam < 0 && /^(?:考试|考核)方式$/.test(key)) header.exam = i;
+      if (header.term < 0 && /^(?:开课|选课|所属)?(?:学年)?学期$/.test(key)) header.term = i;
       var credit = creditKey(key);
       if (credit && (header.credits < 0 || credit === '学分')) { header.credits = i; header.creditKey = credit; }
     }
@@ -355,7 +487,54 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
     if (!existing.exam && value.exam) existing.exam = value.exam;
     if (existing.credits === undefined && value.credits !== undefined) existing.credits = value.credits;
   }
-  function courseMetaRows(doc) {
+  // The course name opens the timetable, the code opens the public syllabus.
+  // Never inspect the exam-time action or links outside these two cells.
+  function selectedLink(row, header, record) {
+    var nodes = row.querySelectorAll('th, td'), outlineId = '', found = null;
+    function linksIn(cell, use) {
+      if (!cell) return;
+      var anchors = cell.querySelectorAll('a, [onclick], [data-url], [data-href], [data-course-id], [data-courseid]');
+      if (!anchors.length) anchors = cell.querySelectorAll('a');
+      var attrs = ['href', 'data-url', 'data-href', 'onclick'];
+      for (var n = -1; n < anchors.length; n++) {
+        var node = n < 0 ? cell : anchors[n];
+        if (!node.getAttribute) continue;
+        var courseId = node.getAttribute('data-course-id') || node.getAttribute('data-courseid');
+        if (/^\d{3,12}$/.test(courseId)) use(cell === nodes[header.name] ? '/course/coursetime/' + courseId : '/public/courseOutlines?courseId=' + courseId);
+        for (var a = 0; a < attrs.length; a++) {
+          var raw = node.getAttribute(attrs[a]);
+          if (raw) use(String(raw).replace(/&amp;/gi, '&'));
+        }
+      }
+    }
+    linksIn(nodes[header.code], function (raw) {
+      var match = raw.match(/(?:^|['"\s])(?:https:\/\/jwcg\.ucas\.ac\.cn)?\/public\/courseOutlines\?courseId=(\d{3,12})(?!\d)/i);
+      if (match) outlineId = match[1];
+    });
+    linksIn(nodes[header.name], function (raw) {
+      if (found) return;
+      var direct = raw.match(/(?:^|['"\s])((?:https:\/\/[^'"\s]+?)?\/course\/coursetime\/\d+\/?)(?=['"\s]|$)/i);
+      var value = direct ? direct[1] : raw;
+      if (/^(?:https?:)?\/\//i.test(value)) {
+        try {
+          var url = new URL(value, location.href);
+          if (url.username || [COURSE_ORIGIN, 'https://xkgodj.ucas.ac.cn', 'https://jwxk.ucas.ac.cn',
+              'https://xkcts.ucas.ac.cn:8443', 'https://sep.ucas.ac.cn'].indexOf(url.origin) < 0) return;
+        } catch (_) { return; }
+      }
+      if (/coursetime/i.test(value)) found = safeDetailUrl(value, location.href);
+    });
+    // Some mobile renderings omit the name anchor. Both routes use the same numeric course id.
+    if (!found && outlineId) found = safeDetailUrl('/course/coursetime/' + outlineId, location.href);
+    if (!found) return null;
+    var item = { url: found.url, label: record.name, code: record.code };
+    if (found.navigationUrl) item.navigationUrl = found.navigationUrl;
+    if (!record.teacher && record.code && (outlineId || location.origin === 'https://jwxk.ucas.ac.cn')) {
+      item.outlineId = outlineId || detailId(found.url);
+    }
+    return item;
+  }
+  function courseMetaRows(doc, selected) {
     var tables = doc.querySelectorAll('table'), records = [];
     for (var t = 0; t < tables.length; t++) {
       var rows = tables[t].querySelectorAll('tr'), header = null;
@@ -363,6 +542,10 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
       if (!header) continue;
       for (var r = header.row + 1; r < rows.length; r++) {
         var values = cells(rows[r]), name = clean(values[header.name], '', 120);
+        if (selected && header.term >= 0 && TERM) {
+          var term = termKey(values[header.term]);
+          if (term !== TERM) { if (term) selected.otherTerm = true; continue; }
+        }
         if (!usefulMetaName(name)) { var anchors = rows[r].querySelectorAll('a'); for (var a = 0; a < anchors.length && !usefulMetaName(name); a++) name = clean(anchors[a].innerText || anchors[a].textContent, '', 120); }
         if (!usefulMetaName(name)) continue;
         var record = { name: name };
@@ -372,62 +555,69 @@ export function createCurrentUcasExtractionScript(config: UcasExtractionConfig):
         if (header.exam >= 0) { var exam = clean(values[header.exam], '', 80); if (exam && !/^(?:考试方式|暂无|未安排|待定|请选择|无|-|—|——)$/.test(exam)) record.exam = exam; }
         if (header.credits >= 0) record.credits = readCredits(header.creditKey, values[header.credits]);
         addMeta(records, record);
+        if (selected) {
+          var link = selectedLink(rows[r], header, record);
+          if (link) selected.links.push(link);
+        }
       }
     }
     return records;
   }
-  function isBadResponse(response, html) { return !response || !response.ok || /sep\.ucas\.ac\.cn/i.test(String(response.url || '')) || /会话已失效|身份已改变|请重新登录|登录失效|认证失效|登录失败/.test(clean(html, '', 3000)); }
-  async function fetchMetaPages() {
-    if (typeof fetch !== 'function' || typeof DOMParser !== 'function') return [];
-    var records = [], routes = [], currentPath = String(location.pathname || '') + String(location.search || '');
-    if (/^\/courseManage\/main(?:-[A-Za-z0-9]+)?(?:[/?#]|$)/i.test(currentPath) || /^\/courseManage\/selectedCourse(?:[/?#]|$)/i.test(currentPath)) routes.push(currentPath);
-    routes.push(SELECTED_ROUTE, '/courseManage/main');
-    routes = routes.filter(function (route, index) { return routes.indexOf(route) === index; });
-    for (var i = 0; i < routes.length; i++) {
-      try {
-        var response = await fetch(routes[i], { credentials: 'include', cache: 'no-store' }), html = await response.text();
-        if (isBadResponse(response, html)) continue;
-        var parsed = new DOMParser().parseFromString(html, 'text/html'), found = courseMetaRows(parsed);
-        for (var f = 0; f < found.length; f++) addMeta(records, found[f]);
-        if (records.length) break;
-      } catch (_) {}
-    }
-    return records;
-  }
   var metaAttempts = 0;
-  async function runCourseMeta() {
-    if (!isCourseHost()) { emit('course-meta', '当前不是选课系统页面，未读取课程信息。', { courseMeta: [], failures: ['选课系统页面未打开'] }); return; }
-    emit('progress', '正在读取选修课程中的课程代码、教师和考试信息…');
-    var records = courseMetaRows(document);
-    if (!records.length) records = await fetchMetaPages();
-    if (!records.length && metaAttempts++ < 24) { setTimeout(runCourseMeta, 500); return; }
-    var failures = [];
-    for (var i = 0; i < records.length; i++) {
-      var missing = [];
-      if (!records[i].code) missing.push('课程代码');
-      if (!records[i].teacher) missing.push('主讲教师');
-      if (records[i].isDegreeCourse === undefined) missing.push('是否学位课');
-      if (!records[i].exam) missing.push('考试方式');
-      if (missing.length) failures.push('课程「' + records[i].name + '」：未读取' + missing.join('、'));
+  function runCourseMeta() {
+    var selected = isSelectedPage() ? { links: [], otherTerm: false } : null;
+    if (!selected && (TERM || !isCourseHost())) { emit('error', '请登录选课系统后重试。'); return; }
+    var records = courseMetaRows(document, selected);
+    // The first login can render the roster after the WebView's loaded event.
+    if (selected && !records.length && !selected.otherTerm && metaAttempts++ < 12) { setTimeout(runCourseMeta, 350); return; }
+    emit('course-meta', '已读取 ' + records.length + ' 门已选课程。', {
+      courseMeta: records, detailLinks: selected ? selected.links : [], otherTerm: !!(selected && selected.otherTerm), failures: []
+    });
+  }
+  // The public outline is rendered after the page loads. Read only the header
+  // for the exact class code, never the lesson numbers in the syllabus body.
+  var outlineAttempts = 0;
+  function runOutline() {
+    if (location.origin !== 'https://jwcg.ucas.ac.cn' || location.pathname !== '/public/courseOutlines' || !EXPECTED_CODE) {
+      emit('error', '未打开课程大纲。'); return;
     }
-    emit('course-meta', records.length ? '已读取 ' + records.length + ' 门课程的课程信息。' : '未找到选修课程列表，请确认页面已加载完成。', { courseMeta: records, failures: failures });
+    var text = String(document.body && document.body.innerText || '').slice(0, 3000).split(/教学目的|教学目标|预修课程|大纲内容/)[0];
+    var code = text.match(/课程(?:编码|代码|号)\s*[:：]?\s*([a-z0-9_-]+)/i);
+    var teacher = text.match(/主讲教师\s*[:：]\s*([^\r\n]{1,100})/);
+    if ((!code || !teacher) && outlineAttempts++ < 16) { setTimeout(runOutline, 250); return; }
+    var info = {};
+    if (code && normalized(code[1]) === normalized(EXPECTED_CODE)) {
+      info.code = EXPECTED_CODE;
+      if (teacher) info.teacher = clean(teacher[1].split(/(?:考试方式|考核方式|课程属性|课程类别|课程简介)\s*[:：]/)[0], '', 100);
+      var exam = text.match(/(?:考试方式|考核方式)\s*[:：]\s*([^\s]{1,40})/);
+      if (exam) info.exam = exam[1];
+    }
+    emit('outline', '', info);
   }
   async function runPersonal() {
-    if (!isCourseHost()) { emit('error', '请先从 SEP 进入国科大选课系统，并打开个人课表页面。'); return; }
+    if (!isCourseHost() || !/^\/course\/personSchedule(?:;[^/?#]*)?\/?$/i.test(location.pathname)) { emit('error', '请从 SEP 进入选课系统后重试。'); return; }
+    var actual = pageTerm(document, true);
+    if (TERM && actual && actual !== TERM) {
+      var menu = /已选课程/.test(String(document.body && (document.body.textContent || document.body.innerText) || '').replace(/\s+/g, ''));
+      emit('error', '个人课表显示的是 ' + actual + '，无法核对 ' + TERM + ' 的课程。请在「已选课程」页重试，原课表已保留。', { retrySelectedMenu: menu });
+      return;
+    }
     emit('progress', '正在读取个人课表中的上课安排…');
     var courses = coursesFromRows(document), links = detailLinks(document, location.href);
     if (links.length) { emit('detail-links', '已找到 ' + links.length + ' 个课程详情，正在读取上课安排…', { courses: courses, failures: [], detailLinks: links }); return; }
     if (courses.length) { emit('complete', '已读取个人课表。', { courses: courses, failures: [] }); return; }
-    emit('error', '没有找到课程详情链接，请先打开个人课表并点击课程后重试。');
+    emit('error', '未读到本学期的上课安排。请在选课系统中确认「已选课程」可以打开后重试。');
   }
   async function runDetail() {
     if (hostName() !== 'xkcts.ucas.ac.cn' && hostName() !== 'jwxk.ucas.ac.cn') { emit('error', '当前不是课程时间地点页面。'); return; }
+    var actual = pageTerm(document, false);
+    if (TERM && actual && actual !== TERM) { emit('error', '课程安排属于其他学期。'); return; }
     emit('progress', '正在读取课程时间、地点和周次…');
     var course = parseDetail(document);
-    if (course.name && course.meetings.length) emit('complete', '已读取课程详情。', { courses: [course], failures: [] });
+    if (course.name && course.meetings.length) emit('complete', '已读取课程详情。', { detailId: detailId(PATH), courses: [course], failures: [] });
     else emit('error', '课程详情页未读到完整的时间、地点或周次。');
   }
-  function run() { if (ACTION === 'detail') return runDetail(); if (ACTION === 'course-meta') return runCourseMeta(); return runPersonal(); }
+  function run() { if (ACTION === 'outline') return runOutline(); if (ACTION === 'detail') return runDetail(); if (ACTION === 'course-meta') return runCourseMeta(); return runPersonal(); }
   waitForBridge(run);
 })();`
 }
@@ -468,6 +658,7 @@ export function createCurrentUcasPortalHandoffScript(config: Omit<UcasExtraction
       if (/^(?:\/|\.\/|\.\.\/)course(?:Manage)?(?:[/?#]|$)/i.test(text)) return COURSE_ORIGIN + '/' + text.replace(/^(?:\/|\.\/|\.\.\/)+/, '');
       var url = new URL(text, location.href), origin = url.origin.toLowerCase(), path = url.pathname + url.search + url.hash;
       if (origin === 'https://sep.ucas.ac.cn' && /^\/portal\/site\//i.test(url.pathname)) return url.href;
+      if (origin === 'https://jwxk.ucas.ac.cn' && /^\/courseManage\/selectedCourse(?:;[^/?#]*)?\/?$/i.test(url.pathname)) return url.href;
       if ((origin === 'https://xkgo.ucas.ac.cn:3000' || origin === 'https://xkgodj.ucas.ac.cn') && /^\/(?:courseManage(?:[/?#]|$)|course\/personSchedule(?:[/?#]|$))/i.test(path)) return url.href;
       if (origin === DETAIL_ORIGIN.toLowerCase() && /^\/(?:login|main|redirect|course\/coursetime\/\d+)(?:[/?#]|$)/i.test(path)) return url.href;
     } catch (_) {}

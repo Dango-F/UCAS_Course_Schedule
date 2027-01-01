@@ -31,10 +31,10 @@
         <text class="variant-description">{{ current.description }}</text>
 
         <view class="lab-actions">
-          <button class="demo-button" @click="playDemo">{{ demoRunning ? '重新演示' : '完整演示' }}</button>
+          <button class="demo-button" @click="playDemo">{{ demoRunning ? '重新播放' : '播放动画' }}</button>
           <button class="finish-button" @click="complete ? restart() : finish()">{{ complete ? '重新转圈' : '立即完成' }}</button>
         </view>
-        <text class="demo-hint">完整演示：读取 3 秒，再播放完成动画。</text>
+        <text class="demo-hint">先读取 3 秒，再播放完成动画。</text>
 
         <view class="lab-options">
           <view class="lab-option-row"><text>播放速度</text><view class="speed-picker" role="group" aria-label="播放速度"><button :class="{ active: !slow }" :aria-pressed="!slow" @click="setSlow(false)">原速</button><button :class="{ active: slow }" :aria-pressed="slow" @click="setSlow(true)">慢放</button></view></view>

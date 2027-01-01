@@ -52,7 +52,7 @@ internal object WidgetUpdates {
             } catch (error: Exception) { Log.w("LakesideWidget", "Widget rendering failed id=$id", error) }
         }
         if (plan.refreshDue) Log.i("LakesideWidget", "Course boundary rendered at=$now delivered=$delivered widgets=$submitted/${widgets.size}")
-        return registered
+        return registered && submitted == widgets.size
     }
 }
 abstract class LakesideWidgetProvider : AppWidgetProvider() {

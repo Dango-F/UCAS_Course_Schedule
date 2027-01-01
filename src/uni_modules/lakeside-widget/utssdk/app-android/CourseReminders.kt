@@ -21,7 +21,10 @@ internal object CourseReminders {
     const val HIDE = "com.lakeside.widget.HIDE_COURSE_NOTICE"
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun options(context: Context) = prefs(context).let {
-        ReminderOptions(it.getBoolean("before", false), it.getBoolean("live", false), it.getInt("minutes", DEFAULT_REMINDER_MINUTES))
+        ReminderOptions(it.getBoolean("before", false), it.getBoolean("live", false),
+            it.getInt("minutes", DEFAULT_REMINDER_MINUTES), it.getInt("countdownMinutes", DEFAULT_COUNTDOWN_MINUTES),
+            it.getBoolean("pinBefore", true), it.getBoolean("lockDetails", true),
+            it.getInt("liveStartMinutes", DEFAULT_LIVE_MINUTES), it.getInt("liveEndMinutes", DEFAULT_LIVE_MINUTES))
     }
 
     fun status(context: Context): String {
@@ -31,6 +34,15 @@ internal object CourseReminders {
         val next = saved.getLong(NEXT, 0)
         val api = Build.VERSION.SDK_INT
         return JSONObject().put("before", options.before).put("live", options.live).put("minutes", options.minutes)
+            .put("countdownMinutes", options.countdown).put("pinBefore", options.pinBefore)
+            .put("lockDetails", options.lockDetails)
+            .put("liveStartMinutes", options.liveStartMinutes).put("liveEndMinutes", options.liveEndMinutes)
+            .put("beforeToken", notifications.visibleToken(true, saved))
+            .put("liveToken", notifications.visibleToken(false, saved))
+            .put("brand", Build.BRAND).put("manufacturer", Build.MANUFACTURER)
+            .put("focusAvailable", saved.getBoolean("focusAvailable", false))
+            .put("beforeLockBlocked", notifications.lockBlocked(true))
+            .put("liveLockBlocked", notifications.lockBlocked(false))
             .put("allowed", notifications.allowed())
             .put("canRequest", api >= 33 && context.applicationInfo.targetSdkVersion >= 33)
             .put("beforeBlocked", notifications.blocked(true)).put("liveBlocked", notifications.blocked(false))
@@ -43,9 +55,19 @@ internal object CourseReminders {
 
     fun save(context: Context, raw: String): String {
         val json = JSONObject(raw)
-        val selected = ReminderOptions(json.getBoolean("before"), json.getBoolean("live"), json.getInt("minutes"))
+        if (json.has("dismissToken")) {
+            CourseNotifications(context).dismiss(json.getBoolean("before"), json.getString("dismissToken"), prefs(context))
+            return status(context)
+        }
+        val previous = options(context)
+        val selected = ReminderOptions(json.getBoolean("before"), json.getBoolean("live"), json.getInt("minutes"),
+            json.optInt("countdownMinutes", previous.countdownMinutes), json.optBoolean("pinBefore", previous.pinBefore),
+            json.optBoolean("lockDetails", previous.lockDetails),
+            json.optInt("liveStartMinutes", previous.liveStartMinutes), json.optInt("liveEndMinutes", previous.liveEndMinutes))
         check(prefs(context).edit().putBoolean("before", selected.before).putBoolean("live", selected.live)
-            .putInt("minutes", selected.minutes).commit())
+            .putInt("minutes", selected.minutes).putInt("countdownMinutes", selected.countdown)
+            .putInt("liveStartMinutes", selected.liveStartMinutes).putInt("liveEndMinutes", selected.liveEndMinutes)
+            .putBoolean("pinBefore", selected.pinBefore).putBoolean("lockDetails", selected.lockDetails).commit())
         reconcile(context, force = true)
         return status(context)
     }
@@ -101,9 +123,16 @@ internal object CourseReminders {
             val notifications = CourseNotifications(context)
             if (settings.enabled) notifications.createChannels()
             val allowed = settings.enabled && notifications.allowed()
+            // Check the vendor provider on the bridge executor, never in the settings UI.
+            val focus = allowed && settings.live && XiaomiCourseFocus.allowedVersion(context) >= 2
+            val canShowChip = focus || notifications.canPromote() != false
+            saved.edit().putBoolean("focusAvailable", focus).apply()
             val effective = settings.copy(
                 before = allowed && settings.before && !notifications.blocked(true),
-                live = allowed && settings.live && !notifications.blocked(false))
+                live = allowed && settings.live && !notifications.blocked(false),
+                countdownMinutes = if (canShowChip) settings.countdown else 0,
+                liveStartMinutes = if (canShowChip) settings.liveStartMinutes else 0,
+                liveEndMinutes = if (canShowChip) settings.liveEndMinutes else 0)
             val source = if (effective.enabled) snapshot ?: WidgetRepository(context).read().first else null
             val now = System.currentTimeMillis()
             val plan = CourseReminderPlan.at(source, effective, now)
@@ -113,8 +142,8 @@ internal object CourseReminders {
                 saved.edit().remove(NEXT).apply()
                 Log.w("LakesideReminder", "Could not schedule course reminder", it)
             }.isSuccess
-            val before = notifications.render(true, plan.upcoming, now, saved)
-            val live = notifications.render(false, plan.current, now, saved)
+            val before = notifications.render(true, plan.upcoming, now, saved, settings)
+            val live = notifications.render(false, plan.current, now, saved, settings)
             saved.edit().putBoolean(FAILED, !armed || !before || !live).apply()
         } catch (error: Exception) {
             saved.edit().putBoolean(FAILED, true).apply()
@@ -131,7 +160,7 @@ internal object CourseReminders {
             reconcile(context, force = true)
             return
         }
-        notifications.render(item.upcoming, item, now, prefs(context))
+        notifications.render(item.upcoming, item, now, prefs(context), settings)
     }
 
     fun hide(context: Context, intent: Intent) {

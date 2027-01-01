@@ -1,6 +1,6 @@
 import { demoPeriods } from '../data/demo'
 import { captureLoadingDotPhase } from './loading-dot-phase'
-import { isMonday, MAX_TEACHING_WEEKS, type Course, type CourseColor, type Meeting, type Schedule } from '../domain/schedule'
+import { chinaDate, isMonday, teachingWeek, MAX_TEACHING_WEEKS, type Course, type CourseColor, type Meeting, type Schedule, type Semester } from '../domain/schedule'
 import { createCurrentUcasExtractionScript, createCurrentUcasPortalHandoffScript } from './ucas-extraction'
 
 /** Exact UCAS origins used by the authenticated WebView. */
@@ -12,13 +12,22 @@ export const UCAS_COURSE_DETAIL_ORIGIN = 'https://xkcts.ucas.ac.cn:8443'
 export const UCAS_COURSE_ALTERNATE_DETAIL_ORIGIN = 'https://jwxk.ucas.ac.cn'
 export const UCAS_COURSE_MAIN_URL = `${UCAS_COURSE_ORIGIN}/courseManage/main`
 export const UCAS_PERSON_SCHEDULE_URL = `${UCAS_COURSE_ORIGIN}/course/personSchedule`
-export const UCAS_SELECTED_COURSE_URL = `${UCAS_COURSE_ORIGIN}/courseManage/selectedCourse`
+export const UCAS_SELECTED_COURSE_URL = 'https://jwxk.ucas.ac.cn/courseManage/selectedCourse'
+const OUTLINE_URL = 'https://jwcg.ucas.ac.cn/public/courseOutlines?courseId='
 export const UCAS_COURSE_SITE_ORIGINS = [UCAS_COURSE_ORIGIN, UCAS_COURSE_ALTERNATE_ORIGIN] as const
 export const UCAS_COURSE_DETAIL_ORIGINS = [UCAS_COURSE_DETAIL_ORIGIN, UCAS_COURSE_ALTERNATE_DETAIL_ORIGIN] as const
 export const UCAS_COURSE_ORIGINS = [...UCAS_COURSE_SITE_ORIGINS, ...UCAS_COURSE_DETAIL_ORIGINS] as const
 
+export function isUcasSelectedCourseUrl(value: string): boolean {
+  return /^https:\/\/(?:jwxk\.ucas\.ac\.cn|xkgodj\.ucas\.ac\.cn|xkgo\.ucas\.ac\.cn:3000)\/courseManage\/selectedCourse(?:;[^/?#]*)?\/?(?:[?#]|$)/i.test(value)
+}
+
+export function isUcasOutlineUrl(value: string): boolean {
+  return /^https:\/\/jwcg\.ucas\.ac\.cn\/public\/courseOutlines\?courseId=\d{3,12}$/.test(value)
+}
+
 export function detailOriginForCoursePage(value: string): string {
-  return isUcasCourseSiteUrl(value) && /^https:\/\/xkgodj\.ucas\.ac\.cn(?:[/?#]|$)/i.test(value)
+  return /^https:\/\/(?:xkgodj|jwxk)\.ucas\.ac\.cn(?:[/?#]|$)/i.test(value)
     ? UCAS_COURSE_ALTERNATE_DETAIL_ORIGIN
     : UCAS_COURSE_DETAIL_ORIGIN
 }
@@ -59,6 +68,8 @@ export interface UcasImportedCourse {
 export interface UcasDetailLink {
   url: string
   label: string
+  code?: string
+  outlineUrl?: string
   /** Optional original SEP handoff URL used to establish the detail session. */
   navigationUrl?: string
 }
@@ -66,7 +77,7 @@ export interface UcasDetailLink {
 export interface UcasImportPayload {
   kind: typeof UCAS_IMPORT_KIND
   version: typeof UCAS_IMPORT_VERSION
-  status: 'progress' | 'course-meta' | 'detail-links' | 'complete' | 'error'
+  status: 'progress' | 'course-meta' | 'detail-links' | 'complete' | 'outline' | 'error'
   message?: string
   courses?: UcasImportedCourse[]
   courseMeta?: UcasCourseMeta[]
@@ -79,6 +90,24 @@ export interface ValidatedUcasImport {
   courses: UcasImportedCourse[]
   failures: string[]
   warnings?: string[]
+}
+
+/** The enrollment window can already be in the next semester. Prefer the
+ * confirmed teaching calendar, including autumn classes in January. */
+export function currentUcasTerm(saved?: Semester, now = new Date()) {
+  const week = saved?.confirmed ? teachingWeek(saved.monday, now) : 0
+  const active = saved && week >= 1 && week <= saved.weeks ? saved : undefined
+  const [year, month] = (active?.monday || chinaDate(now)).split('-').map(Number)
+  const season = active?.name.match(/[秋春夏](?=季|学期|[)）]|$)/)?.[0] ||
+    (month === 1 || month >= 8 ? '秋' : '春')
+  const startYear = season === '秋' && month === 1 ? year - 1 : year
+  return {
+    key: String(startYear) + season,
+    name: active?.name || String(startYear) + ' ' + season + '季学期',
+    monday: active?.monday || '',
+    weeks: active?.weeks ?? 20,
+    campus: active?.campus || '雁栖湖校区',
+  }
 }
 
 export type UcasImportValidation =
@@ -153,6 +182,11 @@ function cloneCourse(value: UcasImportedCourse): UcasImportedCourse {
   }
 }
 
+/** Only the self-paced English MOOC is exempt from a fixed timetable. */
+export function isUcasEnglishMooc(name: string): boolean {
+  return /^硕士(?:研究生)?(?:学位)?英语(?:慕课|MOOC)(?:学习)?$/i.test(name.replace(/[\s()（）·-]/g, ''))
+}
+
 function teacherPlaceholder(value: string): boolean {
   const normalized = value.replace(/\s+/g, '').toLocaleLowerCase()
   return !normalized || /^(?:教师待确认|待确认|暂无|未知|未安排|待定|请选择|主讲教师|授课教师|任课教师|首席教授|教师|无|是|否|有|没有|-|—|——)$/.test(normalized)
@@ -180,7 +214,7 @@ function parseDegree(value: unknown): boolean | undefined {
 function courseNameKey(value: string): string { return cleanText(value, '', 120).replace(/\s+/g, '').toLocaleLowerCase() }
 function courseCodeKey(value: string | undefined): string { return cleanText(value, '', 80).replace(/[\s-]/g, '').toLocaleLowerCase() }
 
-/** Validate metadata rows from the xkgo selected-course table. */
+/** Validate the school roster before merging it into the timetable. */
 export function validateUcasCourseMeta(value: unknown): UcasCourseMeta[] {
   if (!Array.isArray(value)) return []
   const result: UcasCourseMeta[] = []
@@ -249,6 +283,9 @@ export function mergeUcasCourseMetadata(input: UcasImportedCourse[], metadata: u
     if (examPlaceholder(course.exam || '') && meta.exam) course.exam = meta.exam
     if (course.credits === undefined && meta.credits !== undefined) course.credits = meta.credits
   }
+  for (const course of courses) {
+    if (!course.meetings.length && isUcasEnglishMooc(course.name) && teacherPlaceholder(course.teacher)) course.teacher = ''
+  }
   return courses
 }
 
@@ -260,7 +297,7 @@ export function mergeUcasImportedCourses(input: UcasImportedCourse[]): UcasImpor
     const code = cleanText(raw?.code, '', 80)
     const teacher = cleanText(raw?.teacher, '教师待确认', 100)
     const meetings = (Array.isArray(raw?.meetings) ? raw.meetings : []).map(validMeeting).filter((item): item is UcasImportedMeeting => Boolean(item))
-    if (!name || !meetings.length) continue
+    if (!name || (!meetings.length && !isUcasEnglishMooc(name))) continue
     const nameKey = courseNameKey(name), codeKey = courseCodeKey(code)
     let course = courses.find(item => {
       if (courseNameKey(item.name) !== nameKey) return false
@@ -318,7 +355,7 @@ export function validateUcasImportPayload(value: unknown): UcasImportValidation 
       if (!existing) uniqueMeetings.push(meeting)
       else if (unknownLocation(existing.location) && !unknownLocation(meeting.location)) existing.location = meeting.location
     }
-    if (!name || !uniqueMeetings.length) { failures.push(`${name || `第 ${index + 1} 个课程`}未读取到完整上课安排`); continue }
+    if (!name || (!uniqueMeetings.length && !isUcasEnglishMooc(name))) { failures.push(`${name || `第 ${index + 1} 个课程`}未读取到完整上课安排`); continue }
     courses.push({ name, ...(code ? { code } : {}), teacher, ...(isDegreeCourse !== undefined ? { isDegreeCourse } : {}), ...(credits !== undefined ? { credits } : {}), ...(exam && !examPlaceholder(exam) ? { exam } : {}), meetings: uniqueMeetings })
   }
   if (!courses.length) return { ok: false, message: '没有读到可保存的课程。请确认已打开课程页面。' }
@@ -350,6 +387,7 @@ export function buildScheduleFromUcasImport(imported: ValidatedUcasImport, optio
 }
 
 export function isUcasCourseUrl(value: string): boolean {
+  if (isUcasSelectedCourseUrl(value)) return true
   try {
     const url = new URL(value)
     if (url.protocol !== 'https:') return false
@@ -369,6 +407,7 @@ export function isUcasCourseUrl(value: string): boolean {
 
 /** The school may change client-side routes without changing the trusted course-system origin. */
 export function isUcasCourseSiteUrl(value: string): boolean {
+  if (isUcasSelectedCourseUrl(value)) return true
   try {
     const url = new URL(value)
     return url.protocol === 'https:' && UCAS_COURSE_SITE_ORIGINS.includes(url.origin.toLowerCase() as typeof UCAS_COURSE_SITE_ORIGINS[number])
@@ -381,14 +420,18 @@ export function clearNativeImportHandoff(): void { try { nativeStorage()?.remove
 export function readNativeImportHandoff(): unknown | undefined { try { const raw = nativeStorage()?.getItem(UCAS_IMPORT_HANDOFF_KEY); return raw ? JSON.parse(raw) : undefined } catch { return undefined } }
 export function nativeImportHandoffAvailable(): boolean { return Boolean(nativeStorage()) }
 
-/** Run on xkgo's current selected-course page and read course metadata. */
-export function createUcasCourseMetaExtractionScript(storageKey = UCAS_IMPORT_HANDOFF_KEY): string {
-  return createCurrentUcasExtractionScript({ storageKey, kind: UCAS_IMPORT_KIND, action: 'course-meta', detailOrigin: UCAS_COURSE_DETAIL_ORIGIN })
+/** Read the final course list and its per-row links in the authenticated WebView. */
+export function createUcasCourseMetaExtractionScript(storageKey = UCAS_IMPORT_HANDOFF_KEY, sourceUrl = UCAS_SELECTED_COURSE_URL, term = ''): string {
+  return createCurrentUcasExtractionScript({ storageKey, kind: UCAS_IMPORT_KIND, action: 'course-meta', detailOrigin: detailOriginForCoursePage(sourceUrl), term })
+}
+
+export function createUcasOutlineScript(code: string): string {
+  return createCurrentUcasExtractionScript({ storageKey: UCAS_IMPORT_HANDOFF_KEY, kind: UCAS_IMPORT_KIND, action: 'outline', code })
 }
 
 /** Run on the authenticated personal schedule or a course-time detail page. */
-export function createUcasExtractionScript(storageKey = UCAS_IMPORT_HANDOFF_KEY, fallbackName = '', sourceUrl = ''): string {
-  return createCurrentUcasExtractionScript({ storageKey, kind: UCAS_IMPORT_KIND, action: fallbackName ? 'detail' : 'personal', detailOrigin: detailOriginForCoursePage(sourceUrl), fallbackName })
+export function createUcasExtractionScript(storageKey = UCAS_IMPORT_HANDOFF_KEY, fallbackName = '', sourceUrl = '', term = ''): string {
+  return createCurrentUcasExtractionScript({ storageKey, kind: UCAS_IMPORT_KIND, action: fallbackName ? 'detail' : 'personal', detailOrigin: detailOriginForCoursePage(sourceUrl), fallbackName, term })
 }
 
 export type UcasProgressOverlayPhase = 'starting' | 'metadata' | 'personal' | 'detail' | 'finishing' | 'complete'
@@ -483,6 +526,12 @@ export function validateUcasDetailLinks(value: unknown): UcasDetailLink[] {
       } catch { /* optional navigation falls back to direct detail */ }
     }
     const link: UcasDetailLink = { url, label: cleanText(rawLink.label, '课程详情', 100) }
+    const code = cleanText(rawLink.code, '', 80)
+    if (code) link.code = code
+    // Construct the optional public outline from the verified time-page id.
+    // Never open an arbitrary URL extracted from another column.
+    const id = url.match(/\/coursetime\/(\d{3,12})\/?(?:[?#]|$)/)?.[1]
+    if (code && id && rawLink.outlineId === id) link.outlineUrl = OUTLINE_URL + id
     if (navigationUrl && navigationUrl !== url) link.navigationUrl = navigationUrl
     links.push(link)
   }

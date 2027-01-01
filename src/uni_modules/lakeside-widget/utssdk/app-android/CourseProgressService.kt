@@ -49,7 +49,8 @@ class CourseProgressService : Service() {
             val start = previous?.item?.upcoming != item.upcoming && !restoring
             val firstUpdate = if (notification.extras.getBoolean(CourseNotifications.PROMOTE)) visibleFrom(item, now) else now
             session = Session(item, now, notification, firstUpdate)
-            if (!start && previous?.item?.key != item.key) running?.reschedule()
+            if (!start && (previous?.item?.key != item.key || previous.item.liveChangeAt != item.liveChangeAt))
+                running?.reschedule()
             if (!start) return
             try {
                 val intent = Intent(context, CourseProgressService::class.java)
@@ -82,8 +83,9 @@ class CourseProgressService : Service() {
             val now = System.currentTimeMillis()
             val item = active.item
             try {
-                if (now >= item.until || !item.upcoming && now < item.course.start ||
-                    item.upcoming && item.until - now > LIVE_LEAD) {
+                if (now >= (item.liveChangeAt ?: item.until) || now < active.postedAt ||
+                    !item.upcoming && now < item.course.start ||
+                    item.upcoming && now < item.countdownStart) {
                     // Also handle a delayed class-end broadcast or a wall-clock jump.
                     CourseReminders.reconcile(applicationContext, force = true)
                 } else if (active.changed(now)) {
@@ -109,7 +111,12 @@ class CourseProgressService : Service() {
         val item = active.item
         val delay = when {
             item.upcoming && now < item.until -> minOf(INTERVAL, item.nextChipChangeAt(now, active.visibleFrom) - now)
-            now in item.course.start until item.until -> minOf(INTERVAL, item.nextProgressAt(now, active.visibleFrom) - now)
+            now in item.course.start until item.until -> {
+                val edge = item.liveChangeAt ?: item.until
+                if (now >= edge) INTERVAL
+                else minOf(INTERVAL, minOf(item.nextProgressAt(now, active.visibleFrom), edge) - now)
+                    .coerceAtLeast(1L)
+            }
             else -> INTERVAL
         }
         handler.postDelayed(update, delay)

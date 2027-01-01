@@ -159,7 +159,7 @@
             </view>
             </EditorFold>
           </view>
-          <text v-if="demo" class="editor-preview-note">当前是示例课表，修改仅在本次使用期间有效。</text>
+          <text v-if="demo" class="editor-preview-note">当前为课表预览，修改仅在本次使用期间有效。</text>
         </view>
       </scroll-view>
       <CourseTimePicker :value="clockValue" :title="clockEdge === 'end' ? '结束时间' : '开始时间'"

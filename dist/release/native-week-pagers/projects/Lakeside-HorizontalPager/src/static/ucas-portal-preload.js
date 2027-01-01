@@ -26,6 +26,7 @@
       var origin = url.origin.toLowerCase();
       var path = url.pathname + url.search + url.hash;
       if (origin === SEP_ORIGIN) return /^\/portal\/site\//i.test(url.pathname);
+      if (origin === 'https://jwxk.ucas.ac.cn' && /^\/courseManage\/selectedCourse(?:;[^/?#]*)?\/?$/i.test(url.pathname)) return true;
       if (origin === COURSE_ORIGIN || origin === ALTERNATE_COURSE_ORIGIN) return /^\/(?:courseManage(?:[/?#]|$)|course\/personSchedule(?:[/?#]|$))/i.test(path);
       if (origin === 'https://xkcts.ucas.ac.cn:8443' || origin === 'https://jwxk.ucas.ac.cn') return /^\/(?:login|main|redirect|course\/coursetime\/\d+)(?:[/?#]|$)/i.test(path);
       return false;

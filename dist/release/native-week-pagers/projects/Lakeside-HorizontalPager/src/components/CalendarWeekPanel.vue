@@ -10,7 +10,7 @@
           {{ !store.schedule.meetings.length ? '从教务导入' : '回到本周' }}
           <AppIcon name="arrow" :size="18" :color="!store.schedule.meetings.length ? 'white' : '#527DA8'" />
         </button>
-        <button v-if="store.scenario === 'empty'" class="empty-demo" @click="$emit('demo')">先看看示例课表</button>
+        <button v-if="store.scenario === 'empty'" class="empty-demo" @click="$emit('demo')">预览课表</button>
       </view>
       <view class="calendar-body" :data-grid-leading="weekPanel.gridLeading" :style="{ height: weekPanel.gridHeight + 'px', '--grid-leading': weekPanel.gridLeading + 'px' }">
         <view class="grid-surface" aria-hidden="true"><view class="grid-session morning"/><view class="grid-session afternoon"/><view class="grid-session evening"/></view>
@@ -38,7 +38,7 @@
           </view>
         </view>
       </view>
-      <view class="calendar-footer"><text>{{ store.isDemo ? '示例课程与作息 · 不代表真实教学安排' : '教务导入课表 · 已保存到此设备' }}</text><view class="footer-logo" aria-label="湖畔课表"><AppIcon name="lake" :size="23" color="#8CA9BF" /></view></view>
+      <view class="calendar-footer"><text>{{ store.isDemo ? '课表预览 · 请导入自己的课表' : '教务导入课表 · 已保存到此设备' }}</text><view class="footer-logo" aria-label="湖畔课表"><AppIcon name="lake" :size="23" color="#8CA9BF" /></view></view>
     </NativeScrollArea>
   </view>
 </template>

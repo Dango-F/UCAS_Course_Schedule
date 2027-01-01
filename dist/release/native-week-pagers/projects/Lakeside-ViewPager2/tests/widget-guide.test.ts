@@ -42,7 +42,7 @@ describe('桌面小组件添加指引', () => {
   it('标准基座中能加载 Kotlin 但 Provider 缺失时明确要求切换自定义基座', () => {
     const state = { ...unsupportedWidgetState(), availability: 'providers_missing' as const, packageName: 'io.dcloud.HBuilder' }
     const feedback = widgetPinFeedback({ status: 'unavailable', reason: 'providers_missing' }, state)
-    expect(feedback.message).toContain('标准调试基座')
+    expect(feedback.message).toContain('标准基座')
     expect(feedback.message).toContain('自定义基座 → 本地基座')
     expect(widgetAvailabilityMessage({ ...state, packageName: 'ucas.course.schedule' })).toContain('完整新版 APK')
   })

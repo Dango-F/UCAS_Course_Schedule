@@ -52,6 +52,9 @@ internal class CourseNotifications(private val context: Context) {
     fun blocked(before: Boolean) = api >= 26 &&
         manager.getNotificationChannel(channelId(before))?.importance == NotificationManager.IMPORTANCE_NONE
 
+    fun lockBlocked(before: Boolean) = api >= 26 &&
+        manager.getNotificationChannel(channelId(before))?.lockscreenVisibility == Notification.VISIBILITY_SECRET
+
     // Public API 36, also compiled by HBuilderX versions shipping the API 35 stubs.
     fun canPromote(): Boolean? {
         if (api < 36) return false
@@ -93,6 +96,13 @@ internal class CourseNotifications(private val context: Context) {
         return PendingIntent.getBroadcast(context, id(before), intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
+    fun visibleToken(before: Boolean, prefs: SharedPreferences): String? {
+        val key = channelId(before)
+        val token = prefs.getString(key, null) ?: return null
+        return token.takeIf { prefs.getString("$key.hidden", null) != token &&
+            prefs.getLong("$key.until", 0) > System.currentTimeMillis() }
+    }
+
     fun dismiss(before: Boolean, token: String, prefs: SharedPreferences) {
         val key = channelId(before)
         if (prefs.getString(key, null) != token) return
@@ -131,19 +141,21 @@ internal class CourseNotifications(private val context: Context) {
     }
 
     @Suppress("DEPRECATION")
-    private fun build(item: CourseNotice, now: Long, token: String, enhanced: Boolean, isUpdate: Boolean = false): Notification {
+    private fun build(item: CourseNotice, now: Long, token: String, options: ReminderOptions,
+                      enhanced: Boolean, isUpdate: Boolean): Notification {
         val row = item.course
         val before = item.upcoming
         val requestLive = enhanced && item.requestLive
         val promote = requestLive && api >= 36 && canPromote() != false
         val focusVersion = if (requestLive) XiaomiCourseFocus.allowedVersion(context) else 0
-        val ongoing = !before || promote || focusVersion >= 2
+        val pinned = before && options.pinBefore
+        val ongoing = !before || promote || focusVersion >= 2 || pinned
         val icon = context.resources.getIdentifier("ls_course_notification", "drawable", context.packageName)
             .takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
         val grouped = item.courses.size > 1
         val compact = if (promote) CourseNoticeLayout(context, before).format(item) else null
         val title = compact?.title ?: if (grouped) item.groupTitle else row.name
-        val details = compact?.body ?: if (grouped) item.groupDetails else "${item.location} · ${row.reminderTime}"
+        val details = compact?.body ?: item.details
         val percent = item.percent(now)
         val status = item.status(percent)
         val hide = hideIntent(before, token)
@@ -152,10 +164,19 @@ internal class CourseNotifications(private val context: Context) {
             .setContentTitle(title)
             .setContentText(details).setSubText(status)
             .setCategory(if (before) Notification.CATEGORY_EVENT else Notification.CATEGORY_PROGRESS)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setVisibility(if (options.lockDetails) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_PRIVATE)
             .setContentIntent(openCourse(item)).setDeleteIntent(hide)
             .setOngoing(ongoing).setOnlyAlertOnce(true)
             .setWhen(item.until).setShowWhen(true)
+        if (!options.lockDetails) {
+            // Where the lock screen redacts private content, still give the user
+            // a useful indication without revealing a name, location or teacher.
+            val summary = if (api >= 26) Notification.Builder(context, channelId(before)) else Notification.Builder(context)
+            builder.setPublicVersion(summary.setSmallIcon(icon)
+                .setContentTitle(if (before) "即将上课" else "正在上课")
+                .setContentText(if (before) "${row.startTime} 上课" else "${row.endTime} 下课")
+                .setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(false).build())
+        }
         if (before) {
             builder.setStyle(Notification.BigTextStyle().bigText(details))
         } else {
@@ -166,18 +187,14 @@ internal class CourseNotifications(private val context: Context) {
         }
         if (api >= 24) builder.setUsesChronometer(true).setChronometerCountDown(true)
         if (api >= 26) builder.setTimeoutAfter((item.until - now).coerceAtLeast(1L))
-        else if (before) builder.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
-        if (ongoing) {
-            val closeIcon = Icon.createWithResource("android", android.R.drawable.ic_menu_close_clear_cancel)
-            builder.addAction(Notification.Action.Builder(closeIcon, "结束本次显示", hide).build())
+        else if (before && !isUpdate) builder.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
+        // Only the original alert may make sound. A previously cleared alert may
+        // now be entering its separate, silent countdown with the same system ID.
+        if (api >= 26 && (before || api >= 36 && isHonorDevice)) {
+            builder.setGroup(channelId(before))
+            if (isUpdate) builder.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         }
         if (promote) {
-            // MagicOS can expand the chip again on every progress tick despite onlyAlertOnce.
-            // Keep the first alert, then silence this group's child. No summary is posted.
-            if (isHonorDevice) {
-                builder.setGroup(channelId(before))
-                if (isUpdate) builder.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
-            }
             builder.extras.putBoolean(PROMOTE, true)
             // Only the collapsed chip consumes this field. A fresh builder without it
             // restores the original timer without resetting its absolute target.
@@ -193,6 +210,7 @@ internal class CourseNotifications(private val context: Context) {
         }
         val built = builder.build()
         val notification = if (promote) compatibleLiveStyle(built) else built
+        if (pinned) notification.flags = notification.flags or Notification.FLAG_NO_CLEAR
         if (focusVersion >= 2) XiaomiCourseFocus.attach(context, notification, icon, item, now, focusVersion)
         return notification
     }
@@ -211,7 +229,7 @@ internal class CourseNotifications(private val context: Context) {
         }.onFailure { Log.w("LakesideReminder", "Could not restore the system timer", it) }
     }
 
-    fun render(before: Boolean, item: CourseNotice?, now: Long, prefs: SharedPreferences): Boolean {
+    fun render(before: Boolean, item: CourseNotice?, now: Long, prefs: SharedPreferences, options: ReminderOptions): Boolean {
         val key = channelId(before)
         val id = id(before)
         return try {
@@ -220,22 +238,25 @@ internal class CourseNotifications(private val context: Context) {
                 if (previous != null) {
                     CourseProgressService.stop(context, before)
                     manager.cancel(id)
-                    prefs.edit().remove(key).remove("$key.hidden").apply()
+                    prefs.edit().remove(key).remove("$key.hidden").remove("$key.until").remove("$key.lessons").apply()
                 }
                 return true
             }
-            val token = UUID.nameUUIDFromBytes(item.key.toByteArray()).toString()
+            val token = UUID.nameUUIDFromBytes(item.dismissalKey.toByteArray()).toString()
             if (prefs.getString("$key.hidden", null) == token) return true
+            val known = prefs.getStringSet("$key.lessons", null)
+            val isUpdate = previous == token || (previous != null && known != null && known.containsAll(item.identities))
             if (previous != token) {
-                if (previous != null) manager.cancel(id)
-                prefs.edit().putString(key, token).remove("$key.hidden").apply()
+                if (previous != null && !isUpdate) manager.cancel(id)
+                prefs.edit().putString(key, token).putStringSet("$key.lessons", item.identities).remove("$key.hidden").apply()
             }
             val posted = try {
-                build(item, now, token, enhanced = true, isUpdate = previous == token).also { manager.notify(id, it) }
+                build(item, now, token, options, enhanced = true, isUpdate = isUpdate).also { manager.notify(id, it) }
             } catch (error: Exception) {
                 Log.w("LakesideReminder", "Retrying with a standard notification", error)
-                build(item, now, token, enhanced = false).also { manager.notify(id, it) }
+                build(item, now, token, options, enhanced = false, isUpdate = isUpdate).also { manager.notify(id, it) }
             }
+            if (prefs.getLong("$key.until", 0) != item.until) prefs.edit().putLong("$key.until", item.until).apply()
             val rotateRoom = before && item.chipRoom != null && posted.extras.getBoolean(PROMOTE) &&
                 shortText != null && (CourseProgressService.tracksRoom() ||
                 item.nextChipChangeAt(now, CourseProgressService.visibleFrom(item, now)) < item.until)

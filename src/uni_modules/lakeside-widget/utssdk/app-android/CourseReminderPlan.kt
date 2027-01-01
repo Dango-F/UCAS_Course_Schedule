@@ -1,24 +1,45 @@
 package com.lakeside.widget
 
 internal const val DEFAULT_REMINDER_MINUTES = 30
+internal const val DEFAULT_COUNTDOWN_MINUTES = 10
+internal const val DEFAULT_LIVE_MINUTES = 10
+internal const val LIVE_FULL_CLASS = -1
+internal const val MAX_REMINDER_MINUTES = 60
 
 /** One ordinary heads-up and one quiet live notification, independent of launcher widgets. */
-internal data class ReminderOptions(val before: Boolean, val live: Boolean, val minutes: Int) {
-    init { require(minutes in listOf(5, 10, 15, 30)) }
+internal data class ReminderOptions(
+    val before: Boolean, val live: Boolean, val minutes: Int,
+    val countdownMinutes: Int = DEFAULT_COUNTDOWN_MINUTES,
+    val pinBefore: Boolean = true, val lockDetails: Boolean = true,
+    val liveStartMinutes: Int = DEFAULT_LIVE_MINUTES, val liveEndMinutes: Int = DEFAULT_LIVE_MINUTES
+) {
+    init {
+        require(minutes in 1..MAX_REMINDER_MINUTES)
+        require(countdownMinutes in 0..MAX_REMINDER_MINUTES)
+        require(liveStartMinutes in LIVE_FULL_CLASS..MAX_REMINDER_MINUTES)
+        require(liveEndMinutes in 0..MAX_REMINDER_MINUTES)
+    }
+    val countdown get() = minOf(countdownMinutes, minutes)
     val enabled get() = before || live
 }
 
 internal val WidgetCourse.reminderLocation get() = location.trim().ifBlank { "地点待确认" }
 internal val WidgetCourse.reminderTime get() = "$startTime–$endTime"
+internal val WidgetCourse.reminderTeacher get() = WidgetText.teacherSummary(teacher).takeUnless {
+    it in listOf("教师待确认", "待确认", "待定", "暂无", "未安排", "未知", "无", "-", "—")
+}.orEmpty()
+internal val WidgetCourse.reminderPeople get() = listOf(reminderLocation, reminderTeacher)
+    .filter { it.isNotBlank() }.joinToString(" · ")
 
 internal enum class CourseIndicator { UPCOMING, PROGRESS, CONFLICT }
 
-internal const val LIVE_LEAD = 10 * 60_000L
 internal const val CHIP_PHASE = 5_000L
 private const val COUNTDOWN_ONLY = 60_000L
 
 internal data class CourseNotice(
-    val courses: List<WidgetCourse>, val upcoming: Boolean, val requestLive: Boolean = !upcoming
+    val courses: List<WidgetCourse>, val upcoming: Boolean, val requestLive: Boolean = !upcoming,
+    val countdownMinutes: Int = DEFAULT_COUNTDOWN_MINUTES,
+    val liveChangeAt: Long? = null
 ) {
     val course get() = courses.first()
     val location get() = course.reminderLocation
@@ -37,20 +58,12 @@ internal data class CourseNotice(
     }
     val visibleCourses get() = courses.take(MAX_COLUMNS)
     val groupDetails get() = visibleCourses.joinToString("\n") {
-        "${it.name}  ${it.reminderLocation}  ${it.reminderTime}"
+        "${it.name}  ${it.reminderPeople}  ${it.reminderTime}"
     }
-    val secondaryText: String get() {
-        val teacher = WidgetText.teacherSummary(course.teacher)
-        return when (teacher) {
-            "教师待确认", "待确认", "待定", "暂无", "未安排", "未知", "无", "-", "—" -> when {
-                course.startSection == 0 -> "共 ${(course.end - course.start) / 60_000L} 分钟"
-                course.startSection == course.endSection -> "第 ${course.startSection} 节"
-                else -> "第 ${course.startSection}–${course.endSection} 节"
-            }
-            else -> teacher
-        }
-    }
+    val secondaryText get() = course.reminderTeacher
+    val details get() = if (courses.size > 1) groupDetails else "${course.reminderPeople} · ${course.reminderTime}"
     val until get() = if (upcoming) course.start else course.end
+    val countdownStart get() = course.start - countdownMinutes * 60_000L
     // Keep the time first and the entire label within seven characters. System UI
     // handles overflow (MagicOS scrolls it) without posting animation frames.
     val endChipText get() = course.endTime.removePrefix("0") + "下课"
@@ -64,7 +77,7 @@ internal data class CourseNotice(
 
     // A null label lets Android draw its own running chronometer. Use an absolute
     // phase origin so late ticks do not accumulate error or move the last minute.
-    fun chipText(now: Long, visibleFrom: Long = until - LIVE_LEAD): String? {
+    fun chipText(now: Long, visibleFrom: Long = countdownStart): String? {
         if (!requestLive) return null
         if (!upcoming) return endChipText
         if (maxOf(now, visibleFrom) >= until - COUNTDOWN_ONLY) return null
@@ -72,7 +85,7 @@ internal data class CourseNotice(
         return if (phase % 2 == 0L) chipRoom else null
     }
 
-    fun nextChipChangeAt(now: Long, visibleFrom: Long = until - LIVE_LEAD): Long {
+    fun nextChipChangeAt(now: Long, visibleFrom: Long = countdownStart): Long {
         val cutoff = until - COUNTDOWN_ONLY
         if (chipRoom == null || maxOf(now, visibleFrom) >= cutoff) return until
         val phase = (now - visibleFrom).coerceAtLeast(0) / CHIP_PHASE
@@ -89,7 +102,11 @@ internal data class CourseNotice(
         else -> "正在上课 · $percent%"
     }
     // Stable across edits to the room or title. A rescheduled lesson gets a new identity.
-    val key get() = courses.joinToString("|") { "${it.start}/${it.id}" }
+    val identities get() = courses.map { "${it.start}/${it.id}" }.toSet()
+    val key get() = identities.joinToString("|")
+    // Clearing the ordinary alert must not dismiss the later countdown. Keep
+    // the session key stable so progress ticks never restart the room phase.
+    val dismissalKey get() = if (upcoming && requestLive) "countdown|$key" else key
 
     // A continuous meeting includes its short breaks. Always derive progress from wall time.
     fun percent(now: Long): Int {
@@ -136,18 +153,38 @@ internal data class CourseReminderPlan(
                 }
             }
             // Only request a chip for an imminent class, and never compete with a class
-            // already in progress. A 15/30 minute lead still alerts just once.
+            // already in progress. Keep the next class's ordinary alert independent.
             val prep = upcoming.takeIf { it.isNotEmpty() }?.sortedBy { it.start }?.let {
-                val imminentAt = it.first().start - LIVE_LEAD
-                val canShow = options.live && current.isEmpty()
+                val imminentAt = it.first().start - options.countdown * 60_000L
+                val canShow = options.live && options.countdown > 0 && current.isEmpty()
                 if (canShow && now < imminentAt) next = minOf(next, imminentAt)
-                CourseNotice(it, upcoming = true, requestLive = canShow && now >= imminentAt)
+                CourseNotice(it, upcoming = true, requestLive = canShow && now >= imminentAt, countdownMinutes = options.countdown)
             }
-            // Only the countdown and tracker follow the first class to end.
+            // Keep a single notification for the whole class. Only its status-bar
+            // promotion changes, so a manual dismissal still covers both windows.
             val live = current.takeIf { it.isNotEmpty() }?.let { rows ->
-                CourseNotice(rows.sortedBy { it.end }, upcoming = false)
+                val notice = currentNotice(rows.sortedBy { it.end }, options, now)
+                notice.liveChangeAt?.let { next = minOf(next, it) }
+                notice
             }
             return CourseReminderPlan(prep, live, next.takeUnless { it == Long.MAX_VALUE })
+        }
+
+        private fun currentNotice(rows: List<WidgetCourse>, options: ReminderOptions, now: Long): CourseNotice {
+            if (options.liveStartMinutes == LIVE_FULL_CLASS) return CourseNotice(rows, upcoming = false)
+            // All rows are active now. Until the first end (or another course
+            // starts), their combined windows have at most one gap.
+            val firstEnd = rows.first().end
+            val openingEnd = rows.maxOf { it.start } + options.liveStartMinutes * 60_000L
+            val closingStart = firstEnd - options.liveEndMinutes * 60_000L
+            val show = now < openingEnd || now >= closingStart
+            val change = when {
+                openingEnd >= closingStart || now >= closingStart -> null
+                now < openingEnd -> openingEnd
+                closingStart < firstEnd -> closingStart
+                else -> null
+            }
+            return CourseNotice(rows, upcoming = false, requestLive = show, liveChangeAt = change)
         }
     }
 }

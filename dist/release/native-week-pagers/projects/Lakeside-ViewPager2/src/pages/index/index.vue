@@ -71,7 +71,7 @@
           <text v-if="week === store.currentWeek" class="week-option-label">本周</text>
         </button>
       </view>
-      <view v-if="store.isDemo" class="sheet-note">示例学期从 {{ store.schedule.semester.monday }} 开始，正式导入时请核对起始日期。</view>
+      <view v-if="store.isDemo" class="sheet-note">预览学期从 {{ store.schedule.semester.monday }} 开始，正式导入时请核对起始日期。</view>
     </BottomSheet>
 
     <BottomSheet :open="panel === 'conflicts'" title="这个时段有课程冲突" :reduced-motion="store.reducedMotion" @close="closePanel"><text class="section-description">所有课程都保留了，点击查看各自的上课安排。</text><button v-for="tile in conflictTiles" :key="tile.id" class="conflict-item" @click="showDetail(tile)"><view class="conflict-item-mark" :class="tile.course.color"/><view><text>{{ tile.course.name }}</text><text class="muted">{{ tile.meeting.time ? meetingTimeLabel(store.schedule.periods, [], tile.meeting.time) : tile.start + "–" + tile.end + " 节" }} · {{ tile.meeting.location }}</text></view><AppIcon name="right" :size="18"/></button></BottomSheet>
@@ -243,7 +243,7 @@ watch([updateForeground, updateIdle], async ([foreground]) => {
 }, { immediate: true, flush: 'post' })
 let clockTimer: ReturnType<typeof setInterval> | undefined
 function stopClock(): void { if (clockTimer !== undefined) { clearInterval(clockTimer); clockTimer = undefined } }
-onShow(() => { stopClock(); now.value = new Date(); homeVisible.value = true; refreshWidgetActions(); void store.reconcileWidgets(); clockTimer = setInterval(() => { now.value = new Date() }, 30_000) })
+onShow(() => { stopClock(); now.value = new Date(); homeVisible.value = true; refreshWidgetActions(); clockTimer = setInterval(() => { now.value = new Date() }, 30_000) })
 onHide(() => { homeVisible.value = false; stopClock() })
 const todayISO = computed(() => chinaDate(now.value))
 watch(todayISO, date => store.refreshToday(date), { immediate: true })
@@ -338,7 +338,7 @@ function editSelected(scope: CourseEditScope) {
 }
 function onCourseSaved() {
   closePanel()
-  uni.showToast({ title: store.isDemo ? '示例修改已应用' : '课程已保存', icon: 'none' })
+  uni.showToast({ title: store.isDemo ? '已更新预览' : '课程已保存', icon: 'none' })
 }
 function deleteSelected(scope: CourseDeleteScope) {
   if (!editTarget.value || panel.value !== 'detail') return
@@ -364,7 +364,7 @@ onBackPress(() => {
 onUnmounted(importRoute.dispose)
 watch(() => store.reducedMotion, reduced => { if (reduced) importRoute.disableMotion() })
 const widgetRouteReady = ref(false)
-onMounted(() => { widgetRouteReady.value = true; refreshWidgetActions(); void store.reconcileWidgets() })
+onMounted(() => { widgetRouteReady.value = true; refreshWidgetActions() })
 watch([pendingWidgetAction, importSection, panel, widgetRouteReady, homeVisible], async () => {
   // Keep import and unsaved edit sessions alive; handle the action on return.
   if (!widgetRouteReady.value || !homeVisible.value || importSection.value !== 'home' || canvasCovered.value) return

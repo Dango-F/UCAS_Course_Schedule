@@ -19,9 +19,10 @@ internal val isHonorDevice: Boolean
 internal class CourseNoticeLayout(context: Context, upcoming: Boolean) {
     private val metrics = context.resources.displayMetrics
     private val honor = isHonorDevice
-    // Leave a small inset for glyph overhang and integer rounding in System UI.
+    // The shade and the expanded island share the same fields. Size for the
+    // narrower shade and keep the same right edge on both rows.
     private val width = minOf(metrics.widthPixels.toFloat(), 360f * metrics.density) -
-        (if (honor) 50f else 88f) * metrics.density
+        (if (honor) 76f else 94f) * metrics.density
 
     private fun paint(sp: Float, face: Typeface) = TextPaint().apply {
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics).roundToInt().toFloat()
@@ -34,8 +35,9 @@ internal class CourseNoticeLayout(context: Context, upcoming: Boolean) {
 
     fun format(item: CourseNotice): CourseNoticeText? {
         if (item.courses.size == 1) {
-            val title = heading.line(listOf(item.course.name, item.course.reminderTime)) ?: return null
-            val details = body.line(listOf(item.location, item.secondaryText)) ?: item.location
+            val title = heading.line(listOf(item.course.name, item.course.reminderTime), shorten = true) ?: return null
+            val details = if (item.secondaryText.isBlank()) item.location
+                else body.line(listOf(item.location, item.secondaryText), shorten = true) ?: item.course.reminderPeople
             return CourseNoticeText(title, details)
         }
 
@@ -43,7 +45,7 @@ internal class CourseNoticeLayout(context: Context, upcoming: Boolean) {
         // the same column across all three lines, even when the times differ.
         val rows = item.visibleCourses
         val names = heading.line(rows.map { it.name }, shorten = true) ?: return null
-        val rooms = body.line(rows.map { it.reminderLocation }, shorten = true) ?: return null
+        val rooms = body.line(rows.map { it.reminderPeople }, shorten = true) ?: return null
         val times = body.line(rows.map { it.reminderTime }) ?: return null
         return CourseNoticeText(names, "$rooms\n$times")
     }
@@ -79,7 +81,7 @@ internal class CourseNoticeLayout(context: Context, upcoming: Boolean) {
             result.append(spaces).append(cell)
             cursor += measureText(spaces) + advance
         }
-        return result.toString()
+        return result.toString().takeIf { measureText(it) <= width + 2f * metrics.density }
     }
 
     // Measure the actual spaces in this font. Quarter-em advances are not

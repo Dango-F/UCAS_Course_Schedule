@@ -9,7 +9,7 @@
     <view class="import-scroll-region" :style="{ visibility: browserOpen ? 'hidden' : 'visible', opacity: browserOpen ? 0 : 1, pointerEvents: browserOpen ? 'none' : 'auto' }">
     <NativeScrollArea class="import-scroll">
       <view v-if="stage === 'intro'" class="import-content intro-content">
-        <text v-if="isApp" class="intro-instructions">登录教务后，打开「选修课程」或「个人课表」，点击「读取当前课表」。</text>
+        <text v-if="isApp" class="intro-instructions">登录教务并进入「选课系统」，直接点击「读取当前课表」。</text>
         <text v-else class="intro-instructions status-note">网页预览不接入学校登录，请在 Android 应用内导入。</text>
         <!-- #ifdef APP-PLUS -->
         <view class="display-mode-card">
@@ -34,7 +34,10 @@
       <view v-else class="import-content preview-content">
         <view class="preview-section">
           <view class="section-heading"><text>读取到的课程</text><text>{{ courseCount }} 门</text></view>
-          <view v-for="(course, index) in previewCourses" :key="`${course.code || course.name}|${index}`" class="course-preview-row"><view class="course-preview-dot" /><view><text>{{ course.name }}</text><text>{{ course.teacher || '教师待确认' }} · {{ course.isDegreeCourse === true ? '学位课' : course.isDegreeCourse === false ? '非学位课' : '学位类型待确认' }}{{ course.exam ? ' · ' + course.exam : ' · 考试方式待确认' }} · {{ course.meetings.length }} 个时段</text></view></view>
+          <view v-for="(course, index) in previewCourses" :key="`${course.code || course.name}|${index}`" class="course-preview-row">
+            <view class="course-preview-dot" />
+            <view><text>{{ course.name }}</text><text>{{ coursePreviewText(course) }}</text></view>
+          </view>
         </view>
 
         <view v-if="importResult?.failures.length" class="partial-note"><AppIcon name="info" :size="18" color="#A1814E" /><view><text>有 {{ importResult.failures.length }} 项课程信息未完整读取</text><text v-for="failure in importResult.failures" :key="failure">{{ failure }}</text></view></view>
@@ -44,7 +47,7 @@
           <text class="section-heading standalone">确认学期设置</text>
           <text class="form-hint">第一教学周的起始日必须是周一。教务页面通常不能稳定提供这一日期，请按学校校历核对。</text>
           <view class="import-field"><text class="field-label">学期名称</text><input v-model="semesterName" class="field-input" maxlength="60" aria-label="学期名称" /></view>
-          <view class="import-field"><text class="field-label">第一教学周周一</text><input v-model="semesterMonday" class="field-input number" maxlength="10" placeholder="2026-08-31" aria-label="第一教学周周一" /></view>
+          <view class="import-field"><text class="field-label">第一教学周周一</text><input v-model="semesterMonday" class="field-input number" maxlength="10" placeholder="YYYY-MM-DD" aria-label="第一教学周周一" /></view>
           <view class="import-field"><text class="field-label">教学周数</text><input v-model="semesterWeeks" class="field-input number" type="number" maxlength="2" aria-label="教学周数" /></view>
           <view class="import-field"><text class="field-label">校区</text><input v-model="campus" class="field-input" maxlength="60" aria-label="校区" /></view>
           <text v-if="saveError" class="save-error">{{ saveError }}</text>
@@ -90,11 +93,16 @@ import {
   createUcasProgressBlurScript,
   createUcasProgressOverlayHideScript,
   createUcasProgressOverlayScript,
+  currentUcasTerm,
+  isUcasEnglishMooc,
+  isUcasOutlineUrl,
+  isUcasSelectedCourseUrl as isSelectedCoursePage,
   isUcasCourseDetailUrl,
   isUcasCourseSiteUrl,
   isUcasCourseUrl,
   UCAS_SEP_LOGIN_URL,
   type UcasProgressOverlayState,
+  type UcasImportedCourse,
   type ValidatedUcasImport,
 } from '../import/ucas'
 import { createUcasImportSession, type UcasImportSession, type UcasImportWebview } from '../import/ucas-import-session'
@@ -114,7 +122,8 @@ const displayMode = ref<'desktop' | 'mobile'>('mobile')
 const stage = ref<'intro' | 'preview'>('intro')
 const importResult = ref<ValidatedUcasImport | null>(null)
 const webError = ref('')
-const readingStatus = ref('在教务中打开“选修课程”或“个人课表”，然后点击读取。')
+const readHint = '进入「选课系统」后，点「读取当前课表」即可。'
+const readingStatus = ref(readHint)
 const importProgress = ref<UcasProgressOverlayState>({ value: 0, phase: 'starting', label: '准备开始读取' })
 const saveError = ref('')
 const loginUrl = ref(UCAS_SEP_LOGIN_URL)
@@ -128,43 +137,31 @@ isApp.value = true
 const browserWebviewStyles = { top: '60px', bottom: '92px', left: '0px', right: '0px', opacity: 1, scalable: false, softinputMode: 'adjustResize' }
 const courseCount = computed(() => importResult.value?.courses.length || 0)
 const previewCourses = computed(() => importResult.value?.courses || [])
-const browserMessage = computed(() => webError.value || (reading.value ? readingStatus.value : '在教务中打开“选修课程”或“个人课表”，然后点击读取。'))
-const now = new Date()
-const DEFAULT_SEMESTER_MONDAY = '2026-08-31'
-const semesterMonday = ref(DEFAULT_SEMESTER_MONDAY)
-const semesterName = ref(defaultSemesterName(now))
-const semesterWeeks = ref('20')
-const campus = ref('雁栖湖校区')
+const browserMessage = computed(() => webError.value || (reading.value ? readingStatus.value : readHint))
+const term = currentUcasTerm(store.isDemo ? undefined : store.schedule.semester)
+const semesterMonday = ref(term.monday || (term.key === '2026秋' ? '2026-08-31' : ''))
+const semesterName = ref(term.name)
+const semesterWeeks = ref(String(term.weeks))
+const campus = ref(term.campus)
 let webviewManager: UcasWebviewManager | null = null
 let importSession: UcasImportSession | null = null
 let disposeTimer: ReturnType<typeof setTimeout> | undefined
 let modeTimer: ReturnType<typeof setTimeout> | undefined
 
-function localISO(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return String(year) + '-' + month + '-' + day
+function coursePreviewText(course: UcasImportedCourse): string {
+  const degree = course.isDegreeCourse === undefined ? '' : course.isDegreeCourse ? '学位课' : '非学位课'
+  if (!course.meetings.length && isUcasEnglishMooc(course.name)) {
+    const credits = course.credits === undefined ? '' : `${course.credits} 学分`
+    return ['自主学习', degree, credits, course.teacher, course.exam].filter(Boolean).join(' · ')
+  }
+  return [course.teacher || '教师待确认', degree || '学位类型待确认', course.exam || '考试方式待确认', `${course.meetings.length} 个时段`].join(' · ')
 }
-function mondayFor(date: Date): string {
-  const copy = new Date(date)
-  copy.setDate(copy.getDate() - ((copy.getDay() + 6) % 7))
-  return localISO(copy)
-}
-function defaultSemesterName(date: Date): string {
-  return String(date.getFullYear()) + ' ' + (date.getMonth() >= 6 ? '秋季' : '春季') + '学期'
-}
+
 function isPersonalSchedulePage(value: string): boolean {
   try {
     const url = new URL(value)
     return isUcasCourseSiteUrl(value) && /^\/course\/personSchedule(?:;[^/?#]*)?\/?$/i.test(decodeURIComponent(url.pathname))
   } catch { return /^https:\/\/(?:xkgo\.ucas\.ac\.cn:3000|xkgodj\.ucas\.ac\.cn)\/course\/personSchedule(?:[/?#]|$)/i.test(value) }
-}
-function isSelectedCoursePage(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return isUcasCourseSiteUrl(value) && /^\/courseManage\/selectedCourse(?:;[^/?#]*)?\/?$/i.test(decodeURIComponent(url.pathname))
-  } catch { return /^https:\/\/(?:xkgo\.ucas\.ac\.cn:3000|xkgodj\.ucas\.ac\.cn)\/courseManage\/selectedCourse(?:[/?#]|$)/i.test(value) }
 }
 function isCourseEntryPage(value: string): boolean {
   return isUcasCourseSiteUrl(value)
@@ -175,7 +172,7 @@ function isSepPage(value: string): boolean {
 function isSepPortalPage(value: string): boolean {
   try { const url = new URL(value); return isSepPage(value) && /^\/portal\/site\//i.test(url.pathname) } catch { return /^https:\/\/sep\.ucas\.ac\.cn\/portal\/site\//i.test(value) }
 }
-function isBrowserUrl(value: string): boolean { return isUcasCourseSiteUrl(value) || isUcasCourseUrl(value) || isSepPage(value) }
+function isBrowserUrl(value: string): boolean { return isUcasCourseSiteUrl(value) || isUcasCourseUrl(value) || isUcasOutlineUrl(value) || isSepPage(value) }
 function desktopViewportScript(): string {
   return ';(function(){try{var c="width=1200, initial-scale=0.32, minimum-scale=0.25, maximum-scale=5, user-scalable=yes",v=document.querySelector("meta[name=viewport]"),h=document.head||document.getElementsByTagName("head")[0];if(!v&&h){v=document.createElement("meta");v.name="viewport";h.appendChild(v)}if(v)v.setAttribute("content",c)}catch(_){}})();'
 }
@@ -255,7 +252,7 @@ function initializeServices(): void {
     isPersonalUrl: isPersonalSchedulePage,
     isSelectedUrl: isSelectedCoursePage,
     isEntryUrl: isCourseEntryPage,
-    isDetailUrl: isUcasCourseDetailUrl,
+    isDetailUrl: url => isUcasCourseDetailUrl(url) || isUcasOutlineUrl(url),
     isPortalUrl: isSepPortalPage,
     onLoading: (webview) => {
       if (reading.value) safelyUpdateReadingEffect(() => showProgressOverlay(webview))
@@ -270,6 +267,7 @@ function initializeServices(): void {
   })
   importSession = createUcasImportSession({
     getWebview: currentWebview,
+    targetTerm: () => term.key,
     isCourseUrl: url => isUcasCourseSiteUrl(url) || isUcasCourseUrl(url),
     isPersonalSchedulePage,
     isSelectedCoursePage,
@@ -303,6 +301,17 @@ function initializeServices(): void {
     setStatus: value => { readingStatus.value = value },
     setError: showImportError,
     onResult: result => {
+      // The confirmed roster does not always list a teacher or an exam format.
+      // Reuse only the same class from the same active semester.
+      if (term.monday && !store.isDemo) {
+        for (const course of result.courses) {
+          if (!course.code) continue
+          const saved = store.schedule.courses.find(item => item.origin === 'ucas' && item.code === course.code && item.name === course.name)
+          if (!saved) continue
+          if (course.teacher === '教师待确认' && saved.teacher) course.teacher = saved.teacher
+          course.exam ||= saved.exam
+        }
+      }
       importResult.value = result
       saveError.value = ''
       stage.value = 'preview'
@@ -328,7 +337,7 @@ function finishLogin(): void {
   if (modeTimer) clearTimeout(modeTimer)
   importSession?.cancel()
   webError.value = ''
-  readingStatus.value = '在教务中打开“选修课程”或“个人课表”，然后点击读取。'
+  readingStatus.value = readHint
   browserOpen.value = false
   webviewManager?.hideAll()
   if (disposeTimer) clearTimeout(disposeTimer)

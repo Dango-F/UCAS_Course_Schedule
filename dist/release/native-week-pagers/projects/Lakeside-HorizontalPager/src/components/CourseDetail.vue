@@ -2,7 +2,7 @@
   <view class="course-detail">
     <view class="detail-banner" :class="tile.course.color">
       <view class="detail-summary">
-        <text class="detail-kicker">{{ demo ? '示例课程' : tile.course.origin === 'ucas' ? '教务课程' : '手动课程' }} · {{ schedule.semester.name }}</text>
+        <text class="detail-kicker">{{ demo ? '课程预览' : tile.course.origin === 'ucas' ? '教务课程' : '手动课程' }} · {{ schedule.semester.name }}</text>
         <text class="detail-title">{{ tile.course.name }}</text>
         <text v-if="courseFacts" class="detail-facts">{{ courseFacts }}</text>
       </view>

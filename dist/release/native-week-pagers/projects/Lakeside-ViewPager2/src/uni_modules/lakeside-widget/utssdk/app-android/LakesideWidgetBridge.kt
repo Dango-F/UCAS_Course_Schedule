@@ -54,7 +54,8 @@ object LakesideWidgetBridge {
     @JvmStatic fun scheduleCourseRefresh(context: Context, complete: (String) -> Unit) {
         executor.execute {
             CourseReminders.reconcile(context)
-            val ok = try { WidgetUpdates.reconcile(context) } catch (_: Exception) { false }
+            // The saved timetable is identical, but the launcher's last frame may be stale.
+            val ok = try { WidgetUpdates.reconcile(context, refresh = true) } catch (_: Exception) { false }
             main.post { complete(JSONObject().put("ok", ok).toString()) }
         }
     }

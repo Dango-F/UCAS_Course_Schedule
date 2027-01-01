@@ -115,7 +115,7 @@
           <view class="semester-title-row">
             <view class="semester-mark"><AppIcon name="calendar" :size="20" color="#527DA8" /></view>
             <view class="semester-copy"><text class="semester-name">{{ store.schedule.semester.name }}</text><text class="semester-campus">{{ store.schedule.semester.campus }} · 研究生集中教学</text></view>
-            <text class="semester-course-count number">{{ store.schedule.courses.length }} 门{{ store.isDemo ? '示例' : '' }}课程</text>
+            <text class="semester-course-count number">{{ store.schedule.courses.length }} 门课程{{ store.isDemo ? ' · 预览' : '' }}</text>
           </view>
           <view class="semester-fields">
             <button v-if="semesterEditing" class="semester-field semester-date-toggle" role="button" tabindex="0" :aria-expanded="calendarOpen" @click="toggleCalendar" @keydown.enter.prevent="toggleCalendar" @keydown.space.prevent="toggleCalendar">
@@ -135,7 +135,7 @@
             </view>
           </view>
           <text v-if="semesterError" class="semester-error" role="alert">{{ semesterError }}</text>
-          <text v-if="store.isDemo" class="semester-help">示例学期的修改仅在本次使用期间生效。</text>
+          <text v-if="store.isDemo" class="semester-help">预览期间的学期修改不会保存。</text>
           <button v-if="!semesterEditing" role="button" tabindex="0" class="import-button" @click="$emit('import')" @keydown.enter.prevent="$emit('import')" @keydown.space.prevent="$emit('import')">从教务导入<AppIcon name="right" :size="17" color="#426b8e" /></button>
         </view>
       </view>
@@ -164,10 +164,10 @@
         </view>
         <text class="variant-description">{{ current.description }}</text>
         <view class="motion-actions">
-          <button role="button" tabindex="0" class="demo-button" @click="playDemo" @keydown.enter.prevent="playDemo" @keydown.space.prevent="playDemo">{{ demoRunning ? '重新演示' : '完整演示' }}</button>
+          <button role="button" tabindex="0" class="demo-button" @click="playDemo" @keydown.enter.prevent="playDemo" @keydown.space.prevent="playDemo">{{ demoRunning ? '重新播放' : '播放动画' }}</button>
           <button role="button" tabindex="0" class="finish-button" @click="complete ? restart() : finish()" @keydown.enter.prevent="complete ? restart() : finish()" @keydown.space.prevent="complete ? restart() : finish()">{{ complete ? '重新转圈' : '立即完成' }}</button>
         </view>
-        <text class="demo-hint">完整演示会先读取 3 秒，再播放完成反馈。</text>
+        <text class="demo-hint">先读取 3 秒，再播放完成反馈。</text>
         <view class="motion-options">
           <view class="motion-option"><text>播放速度</text><view class="speed-picker" role="group" aria-label="播放速度"><button tabindex="0" :class="{ active: !slow }" :aria-pressed="!slow" @click="setSlow(false)" @keydown.enter.prevent="setSlow(false)" @keydown.space.prevent="setSlow(false)">原速</button><button tabindex="0" :class="{ active: slow }" :aria-pressed="slow" @click="setSlow(true)" @keydown.enter.prevent="setSlow(true)" @keydown.space.prevent="setSlow(true)">慢放</button></view></view>
         </view>
@@ -175,7 +175,7 @@
       </view>
 
       <view v-if="section === 'preview' && store.isDemo" class="settings-section">
-        <view class="section-heading"><text class="section-title">示例场景</text><text class="section-note">用于页面预览</text></view>
+        <view class="section-heading"><text class="section-title">课表场景</text><text class="section-note">用于页面预览</text></view>
         <view class="scenario-grid">
           <button role="button" tabindex="0" v-for="item in scenarios" :key="item.value" class="scenario-option" :class="{ chosen: store.scenario === item.value }" :aria-pressed="store.scenario === item.value" @click="store.resetScenario(item.value)" @keydown.enter.prevent="store.resetScenario(item.value)" @keydown.space.prevent="store.resetScenario(item.value)">
             <text>{{ item.label }}</text><AppIcon v-if="store.scenario === item.value" name="check" :size="17" color="#527DA8" />
@@ -193,7 +193,7 @@
         </view>
         <text v-if="androidUpdates" class="update-proxy-hint">连接 GitHub 较慢时，可使用代理。</text>
         <view class="about-data"><AppIcon name="shield" :size="22" color="#587f80"/><view><text>数据留在你的设备</text><text>导入的课表、玻璃通透度和切换效果保存在本地。教师、考核、节次显示和减少动画设置在本次运行中生效。</text></view></view>
-        <view class="settings-note"><AppIcon name="info" :size="17" color="#8093a8"/><text>{{ store.isDemo ? '当前使用示例课表，示例课程编辑只在本次预览中生效。请从「学期与导入」导入真实课表。' : '重新导入会先展示读取结果供你确认。请保管好设备上的课表数据。' }}</text></view>
+        <view class="settings-note"><AppIcon name="info" :size="17" color="#8093a8"/><text>{{ store.isDemo ? '当前为课表预览，编辑仅在本次使用期间有效。请从「学期与导入」导入自己的课表。' : '重新导入会先展示读取结果供你确认。请保管好设备上的课表数据。' }}</text></view>
       </view>
         </view>
         </NativeScrollArea>
@@ -269,7 +269,7 @@ const sections = {
   semester: { title:'学期与导入', description:'' },
   widgets: { title:'桌面小组件', description:'不用打开 App，也能看见下一堂课。' },
   reminders: { title:'课程提醒', description:'' },
-  preview: { title:'预览实验室', description:'对比加载动画与示例课表。' },
+  preview: { title:'效果预览', description:'对比加载动画与课表预览。' },
   about: { title:'关于湖畔课表', description:'' }
 }
 const preparedParts = ref(0)
@@ -335,19 +335,19 @@ function saveSemester(): void {
       return
     }
     resetSemester()
-    uni.showToast({ title: store.isDemo ? '已更新示例学期' : '学期设置已保存', icon: 'none' })
+    uni.showToast({ title: store.isDemo ? '已更新学期预览' : '学期设置已保存', icon: 'none' })
   } catch (cause) {
     semesterError.value = cause instanceof Error ? cause.message : '学期设置保存失败，请重试。'
   }
 }
 const displaySummary = computed(() => [store.showTeachers && '教师', store.showExams && '考核', store.showSections && '节次'].filter(Boolean).join(' · ') || '基本信息')
 const directoryEntries = computed(() => ({
-  semester: { label: sections.semester.title, description: store.schedule.semester.name, icon: 'calendar', value: store.isDemo ? '示例课表' : undefined },
+  semester: { label: sections.semester.title, description: store.schedule.semester.name, icon: 'calendar', value: store.isDemo ? '课表预览' : undefined },
   display: { label: sections.display.title, description: '教师、考核与节次', icon: 'layout-rows', value: displaySummary.value },
   appearance: { label: sections.appearance.title, description: '玻璃质感与动画', icon: 'settings', value: store.reducedMotion ? '减少动态' : undefined },
   widgets: { label: sections.widgets.title, description: '查看样式并添加小组件', icon: 'grid' },
   reminders: { label: sections.reminders.title, description: '课前提醒与实时课程', icon: 'clock' },
-  preview: { label: sections.preview.title, description: store.isDemo ? '加载动效与示例课表' : '加载动效对比', icon: 'motion' },
+  preview: { label: sections.preview.title, description: store.isDemo ? '加载动效与课表预览' : '加载动效对比', icon: 'motion' },
   about: { label: sections.about.title, description: '版本、制作者与本地数据', icon: 'lake', value: availableUpdate.value ? '有新版本' : undefined, updateAvailable: !!availableUpdate.value }
 }))
 const directoryGroups: { label: string; entries: Exclude<SettingsSection, 'home'>[] }[] = [
