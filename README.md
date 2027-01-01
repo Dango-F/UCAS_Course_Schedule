@@ -93,7 +93,13 @@ npm run dev:h5
 3. 手机开启 USB 调试，连接电脑后选择“运行到手机或模拟器”。编译器与运行基座应保持兼容。
 4. 调试 Android 小组件时，需要包含 `lakeside-widget` UTS 插件的自定义基座。更新 Kotlin、Manifest 或原生资源后，应重新构建原生基座或 APK。
 5. 打包 ViewPager2 正式版时，在 HBuilderX 中导入 [`Lakeside-ViewPager2`](dist/release/native-week-pagers/projects/Lakeside-ViewPager2)，选择「发行 → 原生 App → 云打包」。使用 Android 正式包、安心打包和与旧版相同的 DCloud 云端证书，正式包名为 `ucas.course.schedule`。
-6. Gitee 和 GitHub 正式 Release 的标签统一使用 `v<versionName>`，两处上传同一份正式 APK 和 `update.json`。配置中的 `versionCode`、`versionName`、`apk`、`size`、`sha256` 分别对应安装包内部版本码、版本名、资产文件名、字节数和 SHA-256。版本码须高于前一个正式版本。
+6. 在 GitHub 创建标签为 `v<versionName>` 的 Release 草稿，上传 `LakesideSchedule-<versionName>.apk` 和 `update.json` 后发布正式版。清单中的 `versionCode`、`versionName`、`apk`、`size`、`sha256` 分别对应安装包内部版本码、版本名、资产文件名、字节数和 SHA-256。版本码须高于前一个正式版本。
+
+### 同步到 Gitee
+
+[GitHub Actions](https://github.com/Dango-F/UCAS_Course_Schedule/actions/workflows/gitee-release.yml) 在正式版发布、预发布转正式或修改正式版说明时，将标题、说明、正式 APK 和更新清单同步到 [Gitee](https://gitee.com/yukidangofan/ucas-course-schedule/releases)。草稿和 Pre-release 会跳过。仓库维护者需要在 GitHub Actions 的仓库密钥中配置具备镜像仓库写入权限的 `GITEE_TOKEN`。
+
+同步失败后可在 Actions 中重跑。脚本会保留校验一致的文件，补传缺失文件，同名文件内容有差异时停止。也可在 `main` 分支选择 Run workflow 同步最新正式版，勾选 `verify_only` 只核对公开内容。若将来改用 GitHub Actions 自带的 `GITHUB_TOKEN` 发布，需由发布流程显式触发同步。
 
 `npm run build:app` 生成 App 资源。正式 APK 由 HBuilderX 生成，并应检查 ViewPager2、原生玻璃、小组件 Provider、签名和版本信息。历史正式包验证方法见 [Android 正式包说明](docs/android-widget-release.md)。
 
