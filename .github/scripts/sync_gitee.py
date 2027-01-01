@@ -65,6 +65,11 @@ def get_release(endpoint, tag="", optional=False):
     if data is None:
         return None
     release = json.loads(data)
+    # A missing Gitee tag can return HTTP 200 with a JSON null instead of 404.
+    if optional and release is None:
+        return None
+    if not isinstance(release, dict):
+        raise SyncError(f"Expected a release object from {url}")
     # Gitee's web editor saves CRLF, while GitHub's API usually returns LF.
     release["body"] = (release.get("body") or "").replace("\r\n", "\n").strip()
     return release

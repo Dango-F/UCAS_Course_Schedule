@@ -19,6 +19,7 @@ class MirrorTest(unittest.TestCase):
                            prerelease=False, draft=False, updated_at="2027-01-01",
                            assets=[dict(name=n, state="uploaded", size=len(v)) for n, v in self.files.items()])
         self.target = None
+        self.missing_tag_response = None
         self.remote = {}
         self.calls = []
         mock = patch.object(sync, "request", side_effect=self.api)
@@ -30,7 +31,7 @@ class MirrorTest(unittest.TestCase):
             if url.startswith(sync.SOURCE + "/"):
                 return json.dumps(self.source).encode()
             if url.startswith(sync.TARGET + "/tags/"):
-                return json.dumps(self.target).encode() if self.target else None
+                return json.dumps(self.target).encode() if self.target else self.missing_tag_response
             name = url.split("/")[-1]
             return (self.files if url.startswith(sync.GITHUB + "/") else self.remote)[name]
         self.assertTrue(url.startswith(sync.TARGET))
@@ -61,6 +62,24 @@ class MirrorTest(unittest.TestCase):
 
     def run_sync(self):
         sync.sync(self.tag, "secret-value")
+
+    def test_missing_gitee_tag_as_json_null(self):
+        self.missing_tag_response = b"null"
+        self.run_sync()
+        self.assertEqual(self.calls, ["POST", self.apk, "update.json", "PATCH"])
+        self.assertFalse(self.target["prerelease"])
+        self.calls.clear()
+        self.run_sync()
+        self.assertFalse(self.calls)
+
+    def test_only_optional_lookups_accept_null(self):
+        self.missing_tag_response = b"null"
+        with self.assertRaises(sync.SyncError):
+            sync.get_release(sync.TARGET, self.tag)
+        self.missing_tag_response = b"[]"
+        with self.assertRaises(sync.SyncError):
+            self.run_sync()
+        self.assertFalse(self.calls)
 
     def test_skip_nonstable(self):
         sync.sync("v2.0.2-rc.1", "")
